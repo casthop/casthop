@@ -47,7 +47,7 @@ import { canConnectToStudio } from "../lib/studio-entry";
 import { SHOT_LIVE_MS, shotFromUrl, shotStudio } from "../lib/studio-shot";
 import { IsoRecorder } from "../lib/iso-recorder";
 import { seg } from "../lib/path-segment";
-import { isHostIdentity } from "../../worker/security";
+import { guestSocketProtocols, isHostIdentity } from "../../worker/security";
 import { destAspectOf, type DestAspect, type IsoTrack, type LayoutId, type ParticipantInfo, type PublicDestination } from "../../worker/types";
 import { outputPhase } from "../../worker/egress";
 
@@ -234,6 +234,7 @@ export function Studio() {
   const [clipping, setClipping] = useState(false);
   const [clipNote, setClipNote] = useState("");
   const [now, setNow] = useState(Date.now());
+  const [socketKey, setSocketKey] = useState(0);
   const identityRef = useRef<string>(shot ? "host" : "");
   const nameRef = useRef<string>(shot ? "Ana Souza" : "");
   const isHostRef = useRef(Boolean(shot));
@@ -321,7 +322,15 @@ export function Studio() {
         setError(err instanceof Error ? err.message : String(err));
         return;
       }
-      ws = new WebSocket(`${proto}://${location.host}/api/studios/${path}/ws`);
+      const url = `${proto}://${location.host}/api/studios/${path}/ws`;
+      // A guest with a secret sends it, so the server counts this socket for the guest and not for the whole network.
+      const saved = loadSession(id);
+      const protocols = saved?.identity && saved.guestSecret ? guestSocketProtocols(saved.identity, saved.guestSecret) : undefined;
+      try {
+        ws = new WebSocket(url, protocols);
+      } catch {
+        ws = new WebSocket(url);
+      }
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data) as { type: string; state?: PublicStudio };
         if (msg.type === "state" && msg.state) apply(msg.state);
@@ -351,7 +360,7 @@ export function Studio() {
       window.clearTimeout(timer);
       ws?.close();
     };
-  }, [id, shot]);
+  }, [id, shot, socketKey]);
 
   useEffect(() => {
     if (entry !== "ok" || shot) return;
@@ -375,6 +384,8 @@ export function Studio() {
       });
       if (cancelled) return;
       identityRef.current = minted.identity;
+      // A new guest's first socket had no secret. Open it again with the secret.
+      if (!host && minted.guestSecret && minted.guestSecret !== saved?.guestSecret) setSocketKey((k) => k + 1);
       saveSession({
         studioId: id,
         identity: minted.identity,

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { app, StudioDurableObject } from "../worker/index.ts";
 import { GUEST_STAGE_TOKEN_TTL_SEC, GUEST_TOKEN_TTL_SEC, HOST_TOKEN_TTL_SEC, signLivekitWebhook } from "../worker/livekit.ts";
-import { DEV_API_KEY, DEV_API_SECRET, GUEST_MINT_PER_SOURCE, HOST_IDENTITY, INVITE_ACCOUNT_MAX, INVITE_EMAIL_MAX, SESSION_COOKIE, SIGNIN_EMAIL_MAX, SIGNIN_TO_GAP_MS, SIGNIN_TO_MAX, STUDIO_WS_IP_HEADER } from "../worker/security.ts";
+import { DEV_API_KEY, DEV_API_SECRET, GUEST_MINT_PER_SOURCE, HOST_IDENTITY, INVITE_ACCOUNT_MAX, INVITE_EMAIL_MAX, SESSION_COOKIE, SIGNIN_EMAIL_MAX, SIGNIN_TO_GAP_MS, SIGNIN_TO_MAX, STUDIO_WS_ID_HEADER, STUDIO_WS_IP_HEADER, guestSocketProtocols } from "../worker/security.ts";
 import type { Env, PublicClip, PublicReplay, PublicStudio, StudioRecord } from "../worker/types.ts";
 import { DEFAULT_MAX_STUDIOS, insertClip, maxStudiosPerAccount, ownedStudioCount } from "../worker/db.ts";
 import { clipObjectKey } from "../worker/clips.ts";
@@ -1346,6 +1346,51 @@ test("the ws route forwards only the upgrade, never the client's query, to the s
   );
   assert.equal(spoof.status, 200);
   assert.equal(seen[1]!.headers.get(STUDIO_WS_IP_HEADER), "2001:db8:1:2::/64");
+});
+
+test("the ws route stamps an identity only after checking a host session or a guest secret", async () => {
+  const env = makeEnv();
+  const cookie = await signIn(env, "ada@example.com");
+  const stranger = await signIn(env, "stranger@example.com");
+  const { id } = await createStudio(env, cookie);
+  const guest = await json<{ identity: string; guestSecret: string }>(
+    await app.request(
+      `https://casthop.test/api/studios/${id}/token`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Bob", role: "guest" }) },
+      env,
+    ),
+  );
+  const real = env.STUDIO;
+  const seen: Request[] = [];
+  env.STUDIO = {
+    idFromName: (name: string) => real.idFromName(name),
+    get: () => ({
+      fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+        seen.push(input instanceof Request && init === undefined ? input : new Request(input, init));
+        return new Response(null, { status: 200 });
+      },
+    }),
+  } as unknown as DurableObjectNamespace;
+  const ws = async (headers: Record<string, string>) => {
+    const res = await app.request(`https://casthop.test/api/studios/${id}/ws`, { headers: { Upgrade: "websocket", ...headers } }, env);
+    assert.equal(res.status, 200);
+    return seen.at(-1)!.headers.get(STUDIO_WS_ID_HEADER);
+  };
+  // An old session would be rotated by a normal request. A socket upgrade cannot carry the new cookie.
+  for (const row of env._db.rows("sessions")) row.rotated_at = 0;
+  const sessionBefore = env._db.rows("sessions").map((r) => ({ ...r }));
+
+  assert.equal(await ws({ Cookie: cookie }), `host:${HOST_IDENTITY}`);
+  assert.equal(await ws({ "Sec-WebSocket-Protocol": guestSocketProtocols(guest.identity, guest.guestSecret).join(", ") }), `guest:${guest.identity}`);
+  assert.equal(await ws({ Cookie: stranger, "Sec-WebSocket-Protocol": guestSocketProtocols(guest.identity, guest.guestSecret).join(", ") }), `guest:${guest.identity}`);
+
+  assert.equal(await ws({}), null, "no credential");
+  assert.equal(await ws({ Cookie: stranger }), null, "signed in, but not a member of this studio");
+  assert.equal(await ws({ "Sec-WebSocket-Protocol": guestSocketProtocols(guest.identity, "forged").join(", ") }), null, "forged secret");
+  assert.equal(await ws({ "Sec-WebSocket-Protocol": guestSocketProtocols("g-other", guest.guestSecret).join(", ") }), null, "secret of another guest");
+  assert.equal(await ws({ "Sec-WebSocket-Protocol": guestSocketProtocols(HOST_IDENTITY, guest.guestSecret).join(", ") }), null, "host identity");
+  assert.equal(await ws({ [STUDIO_WS_ID_HEADER]: `host:${HOST_IDENTITY}` }), null, "client-supplied header is dropped");
+  assert.deepEqual(env._db.rows("sessions"), sessionBefore, "the upgrade does not rotate the session");
 });
 
 test("the studio refuses actions that do not come as POST or PUT", async () => {

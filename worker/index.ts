@@ -14,7 +14,9 @@ import {
   INVITE_ACCOUNT_MAX,
   INVITE_EMAIL_MAX,
   ipBucket,
+  STUDIO_WS_ID_HEADER,
   STUDIO_WS_IP_HEADER,
+  guestSocketCredentials,
   isHostIdentity,
   isSecureRequest,
   OAUTH_COOKIE,
@@ -632,6 +634,17 @@ app.get("/api/studios/:id", async (c) => {
   return c.json({ ...state, viewerRole: "guest" as const, ...(cohostInvite ? { cohostInvite } : {}) });
 });
 
+/** `host:<id>` for a signed-in host or co-host, `guest:<id>` for a valid guest secret, or "". */
+async function socketIdentity(c: Context<AppEnv>, studioId: string): Promise<string> {
+  // The upgrade response cannot carry a new session cookie, so do not rotate the session here.
+  const sess = await loadSession(c, { rotate: false });
+  const host = sess ? await hostAuth(c.env, studioId, sess.account) : null;
+  if (host) return `host:${host.identity}`;
+  const creds = guestSocketCredentials(c.req.header("Sec-WebSocket-Protocol"));
+  if (!creds || isHostIdentity(creds.identity)) return "";
+  return (await guestSecretOk(c.env, studioId, creds.identity, creds.secret)) ? `guest:${creds.identity}` : "";
+}
+
 app.get("/api/studios/:id/ws", async (c) => {
   const id = c.req.param("id");
   if (c.req.header("Upgrade")?.toLowerCase() !== "websocket") {
@@ -642,6 +655,10 @@ app.get("/api/studios/:id/ws", async (c) => {
   headers.set("Upgrade", "websocket");
   headers.delete(STUDIO_WS_IP_HEADER);
   headers.set(STUDIO_WS_IP_HEADER, ipBucket(requestIp(c)));
+  // Same for who this is: only a host session or guest secret checked here counts.
+  headers.delete(STUDIO_WS_ID_HEADER);
+  const who = await socketIdentity(c, id);
+  if (who) headers.set(STUDIO_WS_ID_HEADER, who);
   return studioStub(c.env, id).fetch(new Request(`https://studio/${id}`, { headers }));
 });
 

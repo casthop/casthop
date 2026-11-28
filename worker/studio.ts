@@ -30,8 +30,13 @@ import {
   isLoopbackUrl,
   MAX_PARTICIPANTS,
   MAX_STUDIO_SOCKETS,
+  MAX_STUDIO_GUEST_SOCKETS_PER_IP,
+  MAX_STUDIO_SOCKETS_PER_IDENTITY,
   MAX_STUDIO_SOCKETS_PER_IP,
+  offersSocketProtocol,
+  STUDIO_WS_ID_HEADER,
   STUDIO_WS_IP_HEADER,
+  STUDIO_WS_PROTOCOL,
   publicState,
   sanitizeDestinations,
   TOKEN_MINT_MAX,
@@ -147,16 +152,45 @@ export class StudioDurableObject {
       const state = await this.getState();
       if (!state) return json({ error: "Studio not found" }, 404);
       if (this.ctx.getWebSockets().length >= MAX_STUDIO_SOCKETS) return json({ error: "too many connections" }, 503);
+      // The Worker sets this only after it checked a host session or a guest secret. A guest also has to be
+      // in the studio, so a stale or removed guest falls back to the network cap.
+      const who = (request.headers.get(STUDIO_WS_ID_HEADER) ?? "").trim().slice(0, 80);
+      const known =
+        who.startsWith("host:") ||
+        (who.startsWith("guest:") && state.participants.some((p) => p.role === "guest" && p.identity === who.slice("guest:".length)));
       const bucket = (request.headers.get(STUDIO_WS_IP_HEADER) ?? "").trim().slice(0, 64) || "unknown";
       // "local" is every client when the Worker has no real IP (dev, or self-hosted
       // without CASTHOP_TRUST_FORWARDED). Do not let that shared bucket lock the room at 8.
-      if (bucket !== "local" && this.ctx.getWebSockets(bucket).length >= MAX_STUDIO_SOCKETS_PER_IP) {
-        return json({ error: "too many connections from this network" }, 429);
+      const shared = bucket === "local";
+      const tags: string[] = [];
+      if (known) {
+        // A credential holder is counted by identity, so a team behind one office or carrier address is not locked out.
+        tags.push(`id:${who}`);
+        if (this.ctx.getWebSockets(tags[0]).length >= MAX_STUDIO_SOCKETS_PER_IDENTITY) {
+          return json({ error: "too many connections for this session" }, 429);
+        }
+        // A guest identity is cheap, so guests from one network still share a larger cap. Hosts are signed in and are not capped this way.
+        if (who.startsWith("guest:") && !shared) {
+          const net = `net:${bucket}`;
+          if (this.ctx.getWebSockets(net).length >= MAX_STUDIO_GUEST_SOCKETS_PER_IP) {
+            return json({ error: "too many connections from this network" }, 429);
+          }
+          tags.push(net);
+        }
+      } else {
+        if (!shared && this.ctx.getWebSockets(bucket).length >= MAX_STUDIO_SOCKETS_PER_IP) {
+          return json({ error: "too many connections from this network" }, 429);
+        }
+        tags.push(bucket);
       }
       const pair = new WebSocketPair();
-      this.ctx.acceptWebSocket(pair[1], [bucket]);
+      this.ctx.acceptWebSocket(pair[1], tags);
       pair[1].send(JSON.stringify({ type: "state", state: publicState(state, { includeUrls: false }) }));
-      return new Response(null, { status: 101, webSocket: pair[0] });
+      // A browser fails the socket if it offered subprotocols and the answer picks none.
+      const headers = offersSocketProtocol(request.headers.get("Sec-WebSocket-Protocol"))
+        ? { "Sec-WebSocket-Protocol": STUDIO_WS_PROTOCOL }
+        : undefined;
+      return new Response(null, { status: 101, webSocket: pair[0], headers });
     }
 
     const action = url.searchParams.get("action") ?? "";

@@ -18,6 +18,7 @@ import { PlatformHub, platformsConfigured, type PlatformMessage } from "./chat-p
 import { defaultDestinations, destAspectOf, MAX_ON_STAGE, type CaptionCue, type Env, type IsoTrack, type LayoutId, type StudioState } from "./types";
 import {
   ISO_CHUNK_MAX_BYTES,
+  ISO_RESERVATION_TTL_MS,
   isoChunkFits,
   deleteIsoTrackObjects,
   isoKindOk,
@@ -44,6 +45,13 @@ import {
   isLoopbackUrl,
   MAX_PARTICIPANTS,
   MAX_STUDIO_SOCKETS,
+  MAX_STUDIO_GUEST_SOCKETS_PER_IP,
+  MAX_STUDIO_SOCKETS_PER_IDENTITY,
+  MAX_STUDIO_SOCKETS_PER_IP,
+  offersSocketProtocol,
+  STUDIO_WS_ID_HEADER,
+  STUDIO_WS_IP_HEADER,
+  STUDIO_WS_PROTOCOL,
   publicState,
   sanitizeDestinations,
   TOKEN_MINT_MAX,
@@ -55,12 +63,15 @@ import {
   listRoomParticipantsRaw,
   sha256hex,
   PORTRAIT_LAYOUT,
+  removeParticipant,
   startRoomComposite,
   stopEgress,
   updateEgressLayout,
+  updateParticipantPublish,
   updateStream,
 } from "./livekit";
 import {
+  isComposerIdentity,
   applyStreamResults,
   beginPortraitRecovery,
   beginRecovery,
@@ -101,6 +112,8 @@ import {
   studioHasPeople,
   WATCH_MS,
   webhookEventName,
+  webhookParticipantCanPublish,
+  webhookParticipantIdentity,
   webhookRoomName,
 } from "./egress";
 
@@ -160,10 +173,45 @@ export class StudioDurableObject {
       const state = await this.getState();
       if (!state) return json({ error: "Studio not found" }, 404);
       if (this.ctx.getWebSockets().length >= MAX_STUDIO_SOCKETS) return json({ error: "too many connections" }, 503);
+      // The Worker sets this only after it checked a host session or a guest secret. A guest also has to be
+      // in the studio, so a stale or removed guest falls back to the network cap.
+      const who = (request.headers.get(STUDIO_WS_ID_HEADER) ?? "").trim().slice(0, 80);
+      const known =
+        who.startsWith("host:") ||
+        (who.startsWith("guest:") && state.participants.some((p) => p.role === "guest" && p.identity === who.slice("guest:".length)));
+      const bucket = (request.headers.get(STUDIO_WS_IP_HEADER) ?? "").trim().slice(0, 64) || "unknown";
+      // "local" is every client when the Worker has no real IP (dev, or self-hosted
+      // without CASTHOP_TRUST_FORWARDED). Do not let that shared bucket lock the room at 8.
+      const shared = bucket === "local";
+      const tags: string[] = [];
+      if (known) {
+        // A credential holder is counted by identity, so a team behind one office or carrier address is not locked out.
+        tags.push(`id:${who}`);
+        if (this.ctx.getWebSockets(tags[0]).length >= MAX_STUDIO_SOCKETS_PER_IDENTITY) {
+          return json({ error: "too many connections for this session" }, 429);
+        }
+        // A guest identity is cheap, so guests from one network still share a larger cap. Hosts are signed in and are not capped this way.
+        if (who.startsWith("guest:") && !shared) {
+          const net = `net:${bucket}`;
+          if (this.ctx.getWebSockets(net).length >= MAX_STUDIO_GUEST_SOCKETS_PER_IP) {
+            return json({ error: "too many connections from this network" }, 429);
+          }
+          tags.push(net);
+        }
+      } else {
+        if (!shared && this.ctx.getWebSockets(bucket).length >= MAX_STUDIO_SOCKETS_PER_IP) {
+          return json({ error: "too many connections from this network" }, 429);
+        }
+        tags.push(bucket);
+      }
       const pair = new WebSocketPair();
-      this.ctx.acceptWebSocket(pair[1]);
+      this.ctx.acceptWebSocket(pair[1], tags);
       pair[1].send(JSON.stringify({ type: "state", state: publicState(state, { includeUrls: false }) }));
-      return new Response(null, { status: 101, webSocket: pair[0] });
+      // A browser fails the socket if it offered subprotocols and the answer picks none.
+      const headers = offersSocketProtocol(request.headers.get("Sec-WebSocket-Protocol"))
+        ? { "Sec-WebSocket-Protocol": STUDIO_WS_PROTOCOL }
+        : undefined;
+      return new Response(null, { status: 101, webSocket: pair[0], headers });
     }
 
     const action = url.searchParams.get("action") ?? "";
@@ -389,6 +437,7 @@ export class StudioDurableObject {
         } catch {
           /* list no longer points at these objects */
         }
+        await this.deleteIsoNonces(droppedId);
       }
       return json({ track });
     }
@@ -409,13 +458,31 @@ export class StudioDurableObject {
       if (!isoChunkFits(state.isoTracks ?? [], track, bytes)) {
         return json({ error: "recording too large" }, 413);
       }
-      // Without commit this only validates; the Worker commits after the R2 put succeeds.
-      if (body.commit === true) {
-        track.bytes += bytes;
-        track.chunks = index + 1;
+      // Validate reserves the index for one upload. Only that upload commits (after its R2
+      // put) or aborts (the Worker times the put out), so a second put to the same key cannot store bytes nobody counted.
+      const held = track.pending;
+      if (body.commit === true || body.abort === true) {
+        const nonce = typeof body.nonce === "string" ? body.nonce : "";
+        if (!held || held.index !== index || held.nonce !== nonce || held.bytes !== bytes) {
+          return json({ error: "chunk out of order" }, 409);
+        }
+        if (body.commit === true) {
+          await this.appendIsoNonce(trackId, index, nonce);
+          track.pending = undefined;
+          track.bytes += bytes;
+          track.chunks = index + 1;
+        } else {
+          track.pending = undefined;
+        }
         await this.putState(state);
+        return json({ track });
       }
-      return json({ track });
+      if (held && held.index === index && Date.now() - held.at < ISO_RESERVATION_TTL_MS) {
+        return json({ error: "chunk in flight" }, 429);
+      }
+      track.pending = { index, bytes, nonce: randomId(16), at: Date.now() };
+      await this.putState(state);
+      return json({ track, nonce: track.pending.nonce });
     }
 
     if (action === "iso-complete") {
@@ -446,7 +513,8 @@ export class StudioDurableObject {
       const trackId = typeof body.trackId === "string" ? body.trackId : "";
       const track = (state.isoTracks ?? []).find((row) => row.id === trackId);
       if (!track) return json({ error: "track not found" }, 404);
-      return json({ track });
+      const nonces = await this.isoNoncesFor(trackId, track.chunks);
+      return json({ track, nonces });
     }
 
     if (action === "egress-beat") {
@@ -898,6 +966,9 @@ export class StudioDurableObject {
     const room = webhookRoomName(body);
     if (room && room !== state.id) return json({ ok: true, ignored: true });
 
+    if (event === "participant_joined") {
+      await this.enforceGrants(webhookParticipantIdentity(body), webhookParticipantCanPublish(body));
+    }
     if (event === "participant_left" || event === "participant_joined" || event === "room_finished") {
       await this.watchPresence(state, event === "room_finished");
       const latest = (await this.getState()) ?? state;
@@ -909,6 +980,28 @@ export class StudioDurableObject {
     else await this.watch(state);
     const latest = (await this.getState()) ?? state;
     return json(publicState(latest, { includeUrls: false }));
+  }
+
+  // LiveKit enforces whatever the joining token grants. A token minted before a removal or
+  // stage-off still verifies, so re-apply the studio's own decision when that identity joins.
+  private async enforceGrants(identity: string, joinedWithPublish: boolean): Promise<void> {
+    if (!identity || isComposerIdentity(identity)) return;
+    // Read now, not when the webhook arrived: a stage-on may have landed in between.
+    const state = await this.getState();
+    if (!state) return;
+    try {
+      if ((state.kickedIdentities ?? []).includes(identity)) {
+        await removeParticipant(this.env, state.id, identity);
+        return;
+      }
+      if (isHostIdentity(identity)) return;
+      // Only undo a publish grant the token actually carried. Revoking a guest who joined
+      // without one would race the host's stage-on and could win.
+      const person = state.participants.find((p) => p.identity === identity);
+      if (joinedWithPublish && !person?.onStage) await updateParticipantPublish(this.env, state.id, identity, false);
+    } catch (err) {
+      console.warn("enforce grants", err);
+    }
   }
 
   private async watchAndChat(state: StudioState): Promise<void> {
@@ -1430,12 +1523,14 @@ export class StudioDurableObject {
   private compositorGone(state: StudioState, identities: string[] | null, egressId = state.egressId): boolean {
     if (!identities || studioHasCompositor(identities)) return false;
     if (!state.live && !egressId) return false;
-    if (state.live) return true;
-    const ours = Boolean(egressId) && egressId === state.egressId;
-    const started = state.liveStartingAt ?? state.liveStartedAt ?? 0;
+    const portrait = Boolean(egressId) && egressId === state.portraitEgressId;
+    const ours = Boolean(egressId) && (egressId === state.egressId || portrait);
+    const started = (portrait ? state.portraitStartedAt : undefined) ?? state.liveStartingAt ?? state.liveStartedAt ?? 0;
     const grace = compositorGraceMs(this.env.CASTHOP_COMPOSITOR_GRACE_MS);
     const remaining = remainingRecoveryMs(state, Date.now(), recoveryBudgetMs(this.env.CASTHOP_RECOVERY_MS));
     const wait = remaining == null ? grace : Math.min(grace, remaining);
+    // After 16:9 is live, start grace still applies to a 9:16 egress that has not beaten yet.
+    if (state.live && !portrait) return true;
     if (ours && started && Date.now() - started < wait) return false;
     return true;
   }
@@ -1887,6 +1982,45 @@ export class StudioDurableObject {
     }
     this.mintHits.n += 1;
     return this.mintHits.n <= TOKEN_MINT_MAX;
+  }
+
+  private isoNonceKey(trackId: string, shard: number): string {
+    return `iso-nonce:${trackId}:${shard}`;
+  }
+
+  /** Packed separately from studio state so a long recording cannot blow the 128 KiB state cap. */
+  private static readonly ISO_NONCE_SHARD = 2000;
+
+  private async appendIsoNonce(trackId: string, index: number, nonce: string): Promise<void> {
+    const shard = Math.floor(index / StudioDurableObject.ISO_NONCE_SHARD);
+    const slot = index % StudioDurableObject.ISO_NONCE_SHARD;
+    const key = this.isoNonceKey(trackId, shard);
+    const list = ((await this.ctx.storage.get<string[]>(key)) ?? []).slice();
+    list[slot] = nonce;
+    await this.ctx.storage.put(key, list);
+  }
+
+  private async isoNoncesFor(trackId: string, chunks: number): Promise<string[]> {
+    const out: string[] = [];
+    if (chunks <= 0) return out;
+    const shards = Math.ceil(chunks / StudioDurableObject.ISO_NONCE_SHARD);
+    for (let s = 0; s < shards; s++) {
+      const list = (await this.ctx.storage.get<string[]>(this.isoNonceKey(trackId, s))) ?? [];
+      const start = s * StudioDurableObject.ISO_NONCE_SHARD;
+      for (let i = 0; i < StudioDurableObject.ISO_NONCE_SHARD && start + i < chunks; i++) {
+        out[start + i] = list[i] ?? "";
+      }
+    }
+    return out;
+  }
+
+  private async deleteIsoNonces(trackId: string): Promise<void> {
+    for (let s = 0; s < 32; s++) {
+      const key = this.isoNonceKey(trackId, s);
+      const row = await this.ctx.storage.get(key);
+      if (row == null) break;
+      await this.ctx.storage.delete(key);
+    }
   }
 
   private async getState(): Promise<StudioState | null> {

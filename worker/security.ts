@@ -23,6 +23,10 @@ export const ABSENT_GUEST_GRACE_MS = 60_000;
 export const SIGNIN_WINDOW_MS = 15 * 60 * 1000;
 export const SIGNIN_IP_MAX = 5;
 export const SIGNIN_EMAIL_MAX = 3;
+/** Mails actually sent to one address from all clients together. After this, one more per SIGNIN_TO_GAP_MS. */
+export const SIGNIN_TO_MAX = 20;
+/** After the inbox burst cap, wait this long since the last sent mail before allowing one more. */
+export const SIGNIN_TO_GAP_MS = 60_000;
 /** Co-host invites per inviting account, and per recipient across all studios, per SIGNIN_WINDOW_MS. */
 export const INVITE_ACCOUNT_MAX = 10;
 export const INVITE_EMAIL_MAX = 2;
@@ -338,6 +342,39 @@ export function sanitizeDestinations(
 
 /** Sockets one studio keeps open. Every state write is sent to each of them. */
 export const MAX_STUDIO_SOCKETS = 256;
+/** Concurrent state sockets from one IPv4 address or IPv6 /64 that carry no valid credential. The 256 cap is a backstop. */
+export const MAX_STUDIO_SOCKETS_PER_IP = 8;
+/** Concurrent state sockets for one signed-in host or one joined guest, whatever network they are on. */
+export const MAX_STUDIO_SOCKETS_PER_IDENTITY = 4;
+/** Sockets joined guests may hold from one network together: two for each guest slot the network can have. */
+export const MAX_STUDIO_GUEST_SOCKETS_PER_IP = 2 * GUESTS_PER_SOURCE;
+/** Set by the Worker on a socket upgrade; a client-supplied value is ignored. */
+export const STUDIO_WS_IP_HEADER = "x-casthop-ip-bucket";
+/** Set by the Worker only after it checked a host session or a guest secret: `host:<id>` or `guest:<id>`. A client-supplied value is ignored. */
+export const STUDIO_WS_ID_HEADER = "x-casthop-ws-identity";
+/**
+ * A guest sends its identity and secret in Sec-WebSocket-Protocol (a browser socket cannot set headers,
+ * and a URL ends up in logs). The server echoes only the first value.
+ */
+export const STUDIO_WS_PROTOCOL = "casthop.v1";
+const WS_ID_PREFIX = "casthop.id.";
+const WS_SECRET_PREFIX = "casthop.secret.";
+
+export function guestSocketProtocols(identity: string, secret: string): string[] {
+  return [STUDIO_WS_PROTOCOL, `${WS_ID_PREFIX}${identity}`, `${WS_SECRET_PREFIX}${secret}`];
+}
+
+export function guestSocketCredentials(header: string | null | undefined): { identity: string; secret: string } | null {
+  const offered = (header ?? "").split(",").map((v) => v.trim());
+  const identity = offered.find((v) => v.startsWith(WS_ID_PREFIX))?.slice(WS_ID_PREFIX.length) ?? "";
+  const secret = offered.find((v) => v.startsWith(WS_SECRET_PREFIX))?.slice(WS_SECRET_PREFIX.length) ?? "";
+  if (!identity || !secret || identity.length > 64 || secret.length > 128) return null;
+  return { identity, secret };
+}
+
+export function offersSocketProtocol(header: string | null | undefined): boolean {
+  return (header ?? "").split(",").some((v) => v.trim() === STUDIO_WS_PROTOCOL);
+}
 
 // Control characters are invisible but JSON-escape to six bytes each, and chat rides in every broadcast.
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;

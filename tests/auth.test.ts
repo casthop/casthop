@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { app, StudioDurableObject } from "../worker/index.ts";
-import { GUEST_TOKEN_TTL_SEC, HOST_TOKEN_TTL_SEC } from "../worker/livekit.ts";
-import { DEV_API_KEY, DEV_API_SECRET, GUEST_MINT_PER_SOURCE, HOST_IDENTITY, INVITE_ACCOUNT_MAX, INVITE_EMAIL_MAX, SESSION_COOKIE } from "../worker/security.ts";
+import { GUEST_STAGE_TOKEN_TTL_SEC, GUEST_TOKEN_TTL_SEC, HOST_TOKEN_TTL_SEC, signLivekitWebhook } from "../worker/livekit.ts";
+import { DEV_API_KEY, DEV_API_SECRET, GUEST_MINT_PER_SOURCE, HOST_IDENTITY, INVITE_ACCOUNT_MAX, INVITE_EMAIL_MAX, SESSION_COOKIE, SIGNIN_EMAIL_MAX, SIGNIN_TO_GAP_MS, SIGNIN_TO_MAX, STUDIO_WS_ID_HEADER, STUDIO_WS_IP_HEADER, guestSocketProtocols } from "../worker/security.ts";
 import type { Env, PublicClip, PublicReplay, PublicStudio, StudioRecord } from "../worker/types.ts";
-import { insertClip } from "../worker/db.ts";
+import { DEFAULT_MAX_STUDIOS, insertClip, maxStudiosPerAccount, ownedStudioCount } from "../worker/db.ts";
 import { clipObjectKey } from "../worker/clips.ts";
 import { HLS_INDEX } from "../worker/replays.ts";
 import { FakeD1 } from "./fake-d1.ts";
@@ -20,6 +20,7 @@ const egressStartBodies: string[] = [];
 let egressStops = 0;
 let mailWebhookStatus = 503;
 const livekitRemoved: string[] = [];
+const publishUpdates: { identity?: string; permission?: { can_publish?: boolean } }[] = [];
 const realFetch = globalThis.fetch;
 let githubEmails: { email: string; primary?: boolean; verified?: boolean }[] = [
   { email: "octo@example.com", primary: true, verified: true },
@@ -200,6 +201,7 @@ before(() => {
       return new Response("{}", { status: 200 });
     }
     if (url.includes("UpdateParticipant")) {
+      if (typeof init?.body === "string") publishUpdates.push(JSON.parse(init.body) as (typeof publishUpdates)[number]);
       if (updateParticipantStatus === 200) return new Response("{}", { status: 200 });
       return new Response(updateParticipantError, { status: updateParticipantStatus });
     }
@@ -1110,6 +1112,129 @@ test("dev sign-in link needs CASTHOP_DEV_LOGIN even when Host and CF-Connecting-
   assert.ok(on.devLogin);
 });
 
+test("one account can own only a bounded number of studios", async () => {
+  const env = makeEnv({ CASTHOP_MAX_STUDIOS: "3" });
+  const cookie = await signIn(env, "many-studios@example.com");
+  for (let i = 0; i < 3; i++) await createStudio(env, cookie, `Studio ${i}`);
+  const extra = await app.request(
+    "https://casthop.test/api/studios",
+    { method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie }, body: JSON.stringify({ title: "One more" }) },
+    env,
+  );
+  assert.equal(extra.status, 429);
+  const other = await signIn(env, "other-owner@example.com");
+  await createStudio(env, other, "Theirs");
+  assert.equal(maxStudiosPerAccount(undefined), DEFAULT_MAX_STUDIOS);
+  assert.equal(maxStudiosPerAccount("0"), DEFAULT_MAX_STUDIOS);
+  assert.equal(maxStudiosPerAccount("50"), 50);
+});
+
+test("parallel studio creates cannot pass the per-account cap", async () => {
+  const env = makeEnv({ CASTHOP_MAX_STUDIOS: "3" });
+  const cookie = await signIn(env, "parallel-studios@example.com");
+  const responses = await Promise.all(
+    Array.from({ length: 8 }, (_, i) =>
+      app.request(
+        "https://casthop.test/api/studios",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: cookie },
+          body: JSON.stringify({ title: `Parallel ${i}` }),
+        },
+        env,
+      ),
+    ),
+  );
+  const ok = responses.filter((r) => r.status === 200);
+  const limited = responses.filter((r) => r.status === 429);
+  assert.equal(ok.length, 3);
+  assert.equal(limited.length, 5);
+  for (const res of limited) {
+    assert.equal((await json<{ error: string }>(res)).error, "studio limit reached");
+  }
+  const accountId = String(env._db.rows("accounts")[0]?.id);
+  assert.equal(await ownedStudioCount(env.DB, accountId), 3);
+  assert.equal(env._db.rows("studios").length, 3);
+});
+
+test("an on-stage guest token is short-lived, and a rejoin re-applies stage and removal", async () => {
+  const env = makeEnv();
+  const ownerCookie = await signIn(env, "grants-owner@example.com");
+  const { id } = await createStudio(env, ownerCookie);
+  const mint = (body: Record<string, unknown>) =>
+    app.request(
+      `https://casthop.test/api/studios/${id}/token`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Ada", role: "guest", ...body }) },
+      env,
+    );
+  const first = await json<{ identity: string; guestSecret: string; token: string; expiresIn: number }>(await mint({}));
+  assert.equal(first.expiresIn, GUEST_TOKEN_TTL_SEC);
+  const stage = (on: boolean) =>
+    app.request(
+      `https://casthop.test/api/studios/${id}/stage`,
+      { method: "POST", headers: { "Content-Type": "application/json", Cookie: ownerCookie }, body: JSON.stringify({ identity: first.identity, on }) },
+      env,
+    );
+  assert.equal((await stage(true)).status, 200);
+  const onStage = await json<{ token: string; expiresIn: number; canPublish: boolean }>(
+    await mint({ identity: first.identity, guestSecret: first.guestSecret }),
+  );
+  assert.equal(onStage.canPublish, true);
+  assert.equal(onStage.expiresIn, GUEST_STAGE_TOKEN_TTL_SEC);
+  assertTtl(onStage.token, GUEST_STAGE_TOKEN_TTL_SEC);
+  assert.equal((await stage(false)).status, 200);
+
+  const joined = async (identity: string, canPublish = false) => {
+    const participant = canPublish ? { identity, permission: { canPublish: true } } : { identity };
+    const body = JSON.stringify({ event: "participant_joined", room: { name: id }, participant });
+    const res = await app.request(
+      "https://casthop.test/api/livekit/webhook",
+      { method: "POST", headers: { Authorization: await signLivekitWebhook(env, body) }, body },
+      env,
+    );
+    assert.equal(res.status, 200, await res.clone().text());
+  };
+  publishUpdates.length = 0;
+  await joined(first.identity);
+  assert.equal(publishUpdates.length, 0, "a guest who joins without publish needs nothing undone (and must not race a stage-on)");
+  await joined(first.identity, true);
+  assert.ok(
+    publishUpdates.some((u) => u.identity === first.identity && u.permission?.can_publish === false),
+    "a guest off stage who rejoins with an older publish token loses publish again",
+  );
+
+  // A guest put on stage while their join webhook is in flight keeps publish.
+  assert.equal((await stage(true)).status, 200);
+  publishUpdates.length = 0;
+  await joined(first.identity, true);
+  assert.equal(
+    publishUpdates.some((u) => u.identity === first.identity && u.permission?.can_publish === false),
+    false,
+  );
+  assert.equal((await stage(false)).status, 200);
+
+  await app.request(
+    `https://casthop.test/api/studios/${id}/cohosts`,
+    { method: "POST", headers: { "Content-Type": "application/json", Cookie: ownerCookie }, body: JSON.stringify({ email: "grants-co@example.com" }) },
+    env,
+  );
+  const coCookie = await signIn(env, "grants-co@example.com");
+  const co = await json<{ id: string }>(await app.request("https://casthop.test/api/auth/me", { headers: { Cookie: coCookie } }, env));
+  await app.request(`https://casthop.test/api/studios/${id}/cohosts/accept`, { method: "POST", headers: { Cookie: coCookie } }, env);
+  const coToken = await json<{ identity: string }>(
+    await app.request(
+      `https://casthop.test/api/studios/${id}/token`,
+      { method: "POST", headers: { "Content-Type": "application/json", Cookie: coCookie }, body: JSON.stringify({ name: "Co", role: "host" }) },
+      env,
+    ),
+  );
+  const removed = await app.request(`https://casthop.test/api/studios/${id}/cohosts/${co.id}`, { method: "DELETE", headers: { Cookie: ownerCookie } }, env);
+  assert.equal(removed.status, 200);
+  livekitRemoved.length = 0;
+  await joined(coToken.identity);
+  assert.ok(livekitRemoved.includes(coToken.identity), "a removed co-host who rejoins is removed again");
+});
+
 test("cookie writes from another origin on the same site are refused", async () => {
   const env = makeEnv();
   const ownerCookie = await signIn(env, "csrf-owner@example.com");
@@ -1229,6 +1354,66 @@ test("the ws route forwards only the upgrade, never the client's query, to the s
   assert.equal(new URL(seen[0]!.url).search, "");
   assert.equal(seen[0]!.method, "GET");
   assert.equal(seen[0]!.headers.get("Upgrade"), "websocket");
+  assert.equal(seen[0]!.headers.get(STUDIO_WS_IP_HEADER), "local");
+
+  const spoof = await app.request(
+    `https://casthop.test/api/studios/${id}/ws`,
+    {
+      headers: {
+        Upgrade: "WebSocket",
+        [STUDIO_WS_IP_HEADER]: "spoofed",
+        "cf-connecting-ip": "2001:db8:1:2:3:4:5:6",
+      },
+    },
+    env,
+  );
+  assert.equal(spoof.status, 200);
+  assert.equal(seen[1]!.headers.get(STUDIO_WS_IP_HEADER), "2001:db8:1:2::/64");
+});
+
+test("the ws route stamps an identity only after checking a host session or a guest secret", async () => {
+  const env = makeEnv();
+  const cookie = await signIn(env, "ada@example.com");
+  const stranger = await signIn(env, "stranger@example.com");
+  const { id } = await createStudio(env, cookie);
+  const guest = await json<{ identity: string; guestSecret: string }>(
+    await app.request(
+      `https://casthop.test/api/studios/${id}/token`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Bob", role: "guest" }) },
+      env,
+    ),
+  );
+  const real = env.STUDIO;
+  const seen: Request[] = [];
+  env.STUDIO = {
+    idFromName: (name: string) => real.idFromName(name),
+    get: () => ({
+      fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+        seen.push(input instanceof Request && init === undefined ? input : new Request(input, init));
+        return new Response(null, { status: 200 });
+      },
+    }),
+  } as unknown as DurableObjectNamespace;
+  const ws = async (headers: Record<string, string>) => {
+    const res = await app.request(`https://casthop.test/api/studios/${id}/ws`, { headers: { Upgrade: "websocket", ...headers } }, env);
+    assert.equal(res.status, 200);
+    return seen.at(-1)!.headers.get(STUDIO_WS_ID_HEADER);
+  };
+  // An old session would be rotated by a normal request. A socket upgrade cannot carry the new cookie.
+  for (const row of env._db.rows("sessions")) row.rotated_at = 0;
+  const sessionBefore = env._db.rows("sessions").map((r) => ({ ...r }));
+
+  assert.equal(await ws({ Cookie: cookie }), `host:${HOST_IDENTITY}`);
+  assert.equal(await ws({ "Sec-WebSocket-Protocol": guestSocketProtocols(guest.identity, guest.guestSecret).join(", ") }), `guest:${guest.identity}`);
+  assert.equal(await ws({ Cookie: stranger, "Sec-WebSocket-Protocol": guestSocketProtocols(guest.identity, guest.guestSecret).join(", ") }), `guest:${guest.identity}`);
+
+  assert.equal(await ws({}), null, "no credential");
+  assert.equal(await ws({ Cookie: stranger }), null, "signed in, but not a member of this studio");
+  assert.equal(await ws({ "Sec-WebSocket-Protocol": guestSocketProtocols(guest.identity, "forged").join(", ") }), null, "forged secret");
+  assert.equal(await ws({ "Sec-WebSocket-Protocol": guestSocketProtocols("g-other", guest.guestSecret).join(", ") }), null, "secret of another guest");
+  assert.equal(await ws({ "Sec-WebSocket-Protocol": guestSocketProtocols(HOST_IDENTITY, guest.guestSecret).join(", ") }), null, "host identity");
+  assert.equal(await ws({ [STUDIO_WS_ID_HEADER]: `host:${HOST_IDENTITY}` }), null, "client-supplied header is dropped");
+  assert.deepEqual(env._db.rows("sessions"), sessionBefore, "the upgrade does not rotate the session");
 });
 
 test("the studio refuses actions that do not come as POST or PUT", async () => {
@@ -1499,6 +1684,103 @@ test("email sign-in limit is per email and IP, so another client can still get a
   }
   const sent = logs.filter((line) => line.includes("casthop mail") && line.includes("victim@example.com"));
   assert.equal(sent.length, 4);
+});
+
+test("sign-in mail limits treat one IPv6 /64 as one client and cap each inbox overall", async () => {
+  const env = makeEnv();
+  const logs: string[] = [];
+  const origLog = console.log;
+  console.log = (...args: unknown[]) => {
+    logs.push(args.map(String).join(" "));
+  };
+  const ask = (ip: string, email: string) =>
+    app.request(
+      "https://casthop.test/api/auth/magic-link",
+      { method: "POST", headers: { "Content-Type": "application/json", "cf-connecting-ip": ip }, body: JSON.stringify({ email }) },
+      env,
+    );
+  const mailsTo = (email: string) => logs.filter((line) => line.includes("casthop mail") && line.includes(email)).length;
+  try {
+    for (let i = 1; i <= 4; i++) await ask(`2001:db8:aa:1::${i}`, "inbox@example.com");
+    assert.equal(mailsTo("inbox@example.com"), SIGNIN_EMAIL_MAX, "four addresses in one /64 are one client");
+    assert.equal((await ask("2001:db8:aa:2::1", "inbox@example.com")).status, 200);
+    assert.equal(mailsTo("inbox@example.com"), SIGNIN_EMAIL_MAX + 1, "another /64 still gets a link");
+
+    for (let net = 10; net < 10 + SIGNIN_TO_MAX + 5; net++) await ask(`2001:db8:bb:${net}::1`, "flooded@example.com");
+    assert.equal(mailsTo("flooded@example.com"), SIGNIN_TO_MAX, "many networks share one ceiling per inbox");
+
+    for (let i = 0; i < 5; i++) await ask("2001:db8:cc:1::1", "spam@example.com");
+    const row = env._db.rows("rate_limits").find((r) => r.key === "signin:to:spam@example.com");
+    assert.equal(row?.count, SIGNIN_EMAIL_MAX, "throttled requests do not use the inbox budget");
+  } finally {
+    console.log = origLog;
+  }
+});
+
+test("parallel sign-in from different networks cannot blow past the inbox cap", async () => {
+  const env = makeEnv();
+  const logs: string[] = [];
+  const origLog = console.log;
+  console.log = (...args: unknown[]) => {
+    logs.push(args.map(String).join(" "));
+  };
+  try {
+    const results = await Promise.all(
+      Array.from({ length: SIGNIN_TO_MAX + 10 }, (_, i) =>
+        app.request(
+          "https://casthop.test/api/auth/magic-link",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "cf-connecting-ip": `2001:db8:ff:${i + 1}::1` },
+            body: JSON.stringify({ email: "burst@example.com" }),
+          },
+          env,
+        ),
+      ),
+    );
+    assert.ok(results.every((r) => r.status === 200));
+  } finally {
+    console.log = origLog;
+  }
+  const sent = logs.filter((line) => line.includes("casthop mail") && line.includes("burst@example.com"));
+  assert.equal(sent.length, SIGNIN_TO_MAX);
+  assert.equal(env._db.rows("magic_links").filter((r) => r.email === "burst@example.com").length, SIGNIN_TO_MAX);
+});
+
+test("inbox cap still allows one sign-in mail a minute later", async () => {
+  const env = makeEnv();
+  const logs: string[] = [];
+  const origLog = console.log;
+  console.log = (...args: unknown[]) => {
+    logs.push(args.map(String).join(" "));
+  };
+  const ask = (ip: string) =>
+    app.request(
+      "https://casthop.test/api/auth/magic-link",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "cf-connecting-ip": ip },
+        body: JSON.stringify({ email: "drip@example.com" }),
+      },
+      env,
+    );
+  const mails = () => logs.filter((line) => line.includes("casthop mail") && line.includes("drip@example.com")).length;
+  try {
+    for (let net = 1; net <= SIGNIN_TO_MAX; net++) await ask(`2001:db8:dd:${net}::1`);
+    assert.equal(mails(), SIGNIN_TO_MAX);
+    assert.equal((await ask(`2001:db8:dd:${SIGNIN_TO_MAX + 1}::1`)).status, 200);
+    assert.equal(mails(), SIGNIN_TO_MAX, "still blocked until a minute has passed");
+
+    const row = env._db.rows("rate_limits").find((r) => r.key === "signin:to:drip@example.com");
+    assert.ok(row);
+    row.last_at = Date.now() - SIGNIN_TO_GAP_MS - 1;
+    assert.equal((await ask(`2001:db8:dd:${SIGNIN_TO_MAX + 2}::1`)).status, 200);
+    assert.equal(mails(), SIGNIN_TO_MAX + 1, "one mail after a minute");
+    assert.equal((await ask(`2001:db8:dd:${SIGNIN_TO_MAX + 3}::1`)).status, 200);
+    assert.equal(mails(), SIGNIN_TO_MAX + 1, "not another until a minute later");
+  } finally {
+    console.log = origLog;
+  }
 });
 
 test("parallel sign-in rate limit does not 500", async () => {
@@ -1968,6 +2250,8 @@ test("failed mail webhook returns an error instead of pretending the link was se
   assert.equal(res.status, 502);
   const body = await json<{ error: string }>(res);
   assert.match(body.error, /could not send/);
+  const row = env._db.rows("rate_limits").find((r) => r.key === "signin:to:hook@example.com");
+  assert.equal(row?.count ?? 0, 0, "failed send gives the inbox slot back");
 });
 
 test("co-host invite answers the same for any email and adds nobody until they accept", async () => {

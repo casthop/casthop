@@ -14,6 +14,9 @@ import {
   INVITE_ACCOUNT_MAX,
   INVITE_EMAIL_MAX,
   ipBucket,
+  STUDIO_WS_ID_HEADER,
+  STUDIO_WS_IP_HEADER,
+  guestSocketCredentials,
   isHostIdentity,
   isSecureRequest,
   OAUTH_COOKIE,
@@ -29,6 +32,7 @@ import {
   guestSecretFor,
   guestSecretOk,
   livekitHealth,
+  GUEST_STAGE_TOKEN_TTL_SEC,
   GUEST_TOKEN_TTL_SEC,
   HOST_TOKEN_TTL_SEC,
   isParticipantMissingError,
@@ -59,6 +63,7 @@ import {
   listReplaysForStudio,
   listClipsForStudio,
   listStudiosFor,
+  maxStudiosPerAccount,
   memberFor,
   membersOf,
   replayById,
@@ -90,10 +95,12 @@ import {
   ISO_CHUNK_MAX,
   ISO_CHUNK_MAX_BYTES,
   ISO_CHUNK_WINDOW_MS,
+  ISO_PUT_TIMEOUT_MS,
   isoChunkKey,
   isoPrefix,
   listIsoChunkKeys,
   parseChunkIndex,
+  withTimeout,
 } from "./iso";
 import type { IsoTrack } from "./types";
 import {
@@ -312,7 +319,15 @@ app.post("/api/studios", async (c) => {
   if (signinExternal(c.env)) return c.json({ error: "signin_external" }, 403);
   const body = (await c.req.json().catch(() => ({}))) as { title?: string };
   const title = asName(body.title, "Weekly product update");
-  const created = await createStudio(c.env, { ownerId: sess.account.id, title });
+  // The owner insert is the cap, so parallel POSTs cannot all pass a separate count.
+  const created = await createStudio(c.env, {
+    ownerId: sess.account.id,
+    title,
+    maxStudios: maxStudiosPerAccount(c.env.CASTHOP_MAX_STUDIOS),
+  });
+  if (created && "limited" in created) {
+    return c.json({ error: "studio limit reached" }, 429);
+  }
   if (!created) {
     return c.json({ error: "failed to create studio" }, 500);
   }
@@ -619,6 +634,17 @@ app.get("/api/studios/:id", async (c) => {
   return c.json({ ...state, viewerRole: "guest" as const, ...(cohostInvite ? { cohostInvite } : {}) });
 });
 
+/** `host:<id>` for a signed-in host or co-host, `guest:<id>` for a valid guest secret, or "". */
+async function socketIdentity(c: Context<AppEnv>, studioId: string): Promise<string> {
+  // The upgrade response cannot carry a new session cookie, so do not rotate the session here.
+  const sess = await loadSession(c, { rotate: false });
+  const host = sess ? await hostAuth(c.env, studioId, sess.account) : null;
+  if (host) return `host:${host.identity}`;
+  const creds = guestSocketCredentials(c.req.header("Sec-WebSocket-Protocol"));
+  if (!creds || isHostIdentity(creds.identity)) return "";
+  return (await guestSecretOk(c.env, studioId, creds.identity, creds.secret)) ? `guest:${creds.identity}` : "";
+}
+
 app.get("/api/studios/:id/ws", async (c) => {
   const id = c.req.param("id");
   if (c.req.header("Upgrade")?.toLowerCase() !== "websocket") {
@@ -627,6 +653,12 @@ app.get("/api/studios/:id/ws", async (c) => {
   // Forward the upgrade only. The client's URL and query must not reach the action dispatcher.
   const headers = new Headers(c.req.raw.headers);
   headers.set("Upgrade", "websocket");
+  headers.delete(STUDIO_WS_IP_HEADER);
+  headers.set(STUDIO_WS_IP_HEADER, ipBucket(requestIp(c)));
+  // Same for who this is: only a host session or guest secret checked here counts.
+  headers.delete(STUDIO_WS_ID_HEADER);
+  const who = await socketIdentity(c, id);
+  if (who) headers.set(STUDIO_WS_ID_HEADER, who);
   return studioStub(c.env, id).fetch(new Request(`https://studio/${id}`, { headers }));
 });
 
@@ -634,7 +666,7 @@ app.post("/api/studios/:id/token", async (c) => {
   // Guest join + host refresh. JWT is WebCrypto HMAC; workers-rs did not beat it (MEASUREMENTS.md).
   const id = c.req.param("id");
   const ip = requestIp(c);
-  if (!(await allowRate(c.env.DB, `token:ip:${ip}`, TOKEN_IP_MAX, TOKEN_IP_WINDOW_MS))) {
+  if (!(await allowRate(c.env.DB, `token:ip:${ipBucket(ip)}`, TOKEN_IP_MAX, TOKEN_IP_WINDOW_MS))) {
     return c.json({ error: "too many joins" }, 429);
   }
   const body = (await c.req.json().catch(() => ({}))) as {
@@ -694,6 +726,7 @@ app.post("/api/studios/:id/token", async (c) => {
   if (!joined.ok) return new Response(joined.body, { status: joined.status, headers: joined.headers });
   const joinedBody = (await joined.json()) as { onStage?: boolean };
   const canPublish = Boolean(joinedBody.onStage);
+  const ttlSec = canPublish ? GUEST_STAGE_TOKEN_TTL_SEC : GUEST_TOKEN_TTL_SEC;
   const token = await mintParticipantToken({
     env: c.env,
     identity,
@@ -702,7 +735,7 @@ app.post("/api/studios/:id/token", async (c) => {
     canPublish,
     canPublishData: false,
     roomAdmin: false,
-    ttlSec: GUEST_TOKEN_TTL_SEC,
+    ttlSec,
   });
   return c.json({
     token,
@@ -712,7 +745,7 @@ app.post("/api/studios/:id/token", async (c) => {
     url: c.env.PUBLIC_LIVEKIT_URL,
     canPublish,
     guestSecret,
-    expiresIn: GUEST_TOKEN_TTL_SEC,
+    expiresIn: ttlSec,
   });
 });
 
@@ -968,12 +1001,21 @@ app.put("/api/studios/:id/iso/:trackId/chunks/:index", async (c) => {
   // Validate, write to R2, then count: a failed put never leaves a phantom chunk.
   const check = await doAction(c.env, id, "iso-chunk", chunk);
   if (!check.ok) return new Response(check.body, { status: check.status, headers: check.headers });
+  const { nonce } = (await check.json()) as { nonce?: string };
   try {
-    await (await storeFor(c.env, id)).RECORDINGS.put(isoChunkKey(id, trackId, index), buf);
+    const store = await storeFor(c.env, id);
+    if (!nonce) {
+      await doAction(c.env, id, "iso-chunk", { ...chunk, abort: true });
+      return c.json({ error: "upload failed" }, 502);
+    }
+    await withTimeout(store.RECORDINGS.put(isoChunkKey(id, trackId, index, nonce), buf), ISO_PUT_TIMEOUT_MS);
   } catch {
+    // Don't wait for a hung put. Abort now so the request can return. The put is not
+    // cancelled, but it can only land on this attempt's nonce key, not a retry's.
+    await doAction(c.env, id, "iso-chunk", { ...chunk, nonce, abort: true });
     return c.json({ error: "upload failed" }, 502);
   }
-  const res = await doAction(c.env, id, "iso-chunk", { ...chunk, commit: true });
+  const res = await doAction(c.env, id, "iso-chunk", { ...chunk, nonce, commit: true });
   return new Response(res.body, { status: res.status, headers: res.headers });
 });
 
@@ -1011,9 +1053,14 @@ app.get("/api/studios/:id/recordings/iso/:trackId", async (c) => {
   if (!host) return c.json({ error: "host access required" }, 403);
   const res = await doAction(c.env, id, "iso-get", { hostKey: host.hostKey, trackId });
   if (!res.ok) return new Response(res.body, { status: res.status, headers: res.headers });
-  const data = (await res.json()) as { track: IsoTrack };
+  const data = (await res.json()) as { track: IsoTrack; nonces?: string[] };
   const store = await storeFor(c.env, id);
-  const keys = downloadChunkKeys(await listIsoChunkKeys(store.RECORDINGS, id, trackId), isoPrefix(id, trackId), data.track.chunks);
+  const keys = downloadChunkKeys(
+    await listIsoChunkKeys(store.RECORDINGS, id, trackId),
+    isoPrefix(id, trackId),
+    data.track.chunks,
+    data.nonces,
+  );
   if (!keys.length) return c.json({ error: "track not found" }, 404);
   const filename = downloadName(data.track);
   return new Response(concatChunkStream(store.RECORDINGS, keys), {
@@ -1088,7 +1135,7 @@ app.post("/api/studios/:id/cohosts", async (c) => {
     return c.json({ error: "too many invites" }, 429);
   }
   if (!(await allowRate(c.env.DB, emailKey, INVITE_EMAIL_MAX, SIGNIN_WINDOW_MS))) {
-    await refundRate(c.env.DB, acctKey);
+    await refundRate(c.env.DB, acctKey, SIGNIN_WINDOW_MS);
     return c.json({ error: "too many invites" }, 429);
   }
   await insertInvite(c.env.DB, randomId(10), id, email, Date.now());
@@ -1100,8 +1147,8 @@ app.post("/api/studios/:id/cohosts", async (c) => {
     });
   } catch (err) {
     await deleteInvite(c.env.DB, id, email);
-    await refundRate(c.env.DB, acctKey);
-    await refundRate(c.env.DB, emailKey);
+    await refundRate(c.env.DB, acctKey, SIGNIN_WINDOW_MS);
+    await refundRate(c.env.DB, emailKey, SIGNIN_WINDOW_MS);
     if (err instanceof MailSendError) return c.json({ error: "could not send invite" }, 502);
     throw err;
   }

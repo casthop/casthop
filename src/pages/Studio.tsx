@@ -51,7 +51,7 @@ import { SHOT_LIVE_MS, shotFromUrl, shotStudio } from "../lib/studio-shot";
 import { IsoRecorder } from "../lib/iso-recorder";
 import { CAPTION_SHOW_MS } from "../../worker/captions";
 import { seg } from "../lib/path-segment";
-import { isHostIdentity } from "../../worker/security";
+import { guestSocketProtocols, isHostIdentity } from "../../worker/security";
 import { destAspectOf, type DestAspect, type IsoTrack, type LayoutId, type ParticipantInfo, type PublicDestination } from "../../worker/types";
 import { outputPhase } from "../../worker/egress";
 
@@ -240,6 +240,7 @@ export function Studio() {
   const [now, setNow] = useState(Date.now());
   const [shownCaption, setShownCaption] = useState<{ name: string; text: string } | null>(null);
   const sendCaptionsRef = useRef(false);
+  const [socketKey, setSocketKey] = useState(0);
   const identityRef = useRef<string>(shot ? "host" : "");
   const nameRef = useRef<string>(shot ? "Ana Souza" : "");
   const isHostRef = useRef(Boolean(shot));
@@ -382,7 +383,15 @@ export function Studio() {
         setError(err instanceof Error ? err.message : String(err));
         return;
       }
-      ws = new WebSocket(`${proto}://${location.host}/api/studios/${path}/ws`);
+      const url = `${proto}://${location.host}/api/studios/${path}/ws`;
+      // A guest with a secret sends it, so the server counts this socket for the guest and not for the whole network.
+      const saved = loadSession(id);
+      const protocols = saved?.identity && saved.guestSecret ? guestSocketProtocols(saved.identity, saved.guestSecret) : undefined;
+      try {
+        ws = new WebSocket(url, protocols);
+      } catch {
+        ws = new WebSocket(url);
+      }
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data) as { type: string; state?: PublicStudio };
         if (msg.type === "state" && msg.state) apply(msg.state);
@@ -412,7 +421,7 @@ export function Studio() {
       window.clearTimeout(timer);
       ws?.close();
     };
-  }, [id, shot]);
+  }, [id, shot, socketKey]);
 
   useEffect(() => {
     if (entry !== "ok" || shot) return;
@@ -436,6 +445,8 @@ export function Studio() {
       });
       if (cancelled) return;
       identityRef.current = minted.identity;
+      // A new guest's first socket had no secret. Open it again with the secret.
+      if (!host && minted.guestSecret && minted.guestSecret !== saved?.guestSecret) setSocketKey((k) => k + 1);
       saveSession({
         studioId: id,
         identity: minted.identity,
@@ -481,8 +492,14 @@ export function Studio() {
           /* ignore */
         }
       });
-      async function refreshHostToken() {
-        const next = await mintToken(id, { name: nameRef.current, role: "host" });
+      async function refreshToken() {
+        const guestSecret = host ? undefined : loadSession(id)?.guestSecret;
+        const next = await mintToken(id, {
+          name: nameRef.current,
+          role: host ? "host" : "guest",
+          identity: guestSecret ? identityRef.current : undefined,
+          guestSecret,
+        });
         scheduleRefresh(next.expiresIn);
         return next;
       }
@@ -490,7 +507,7 @@ export function Studio() {
         window.clearTimeout(refreshTimer);
         const waitMs = Math.max(30_000, (expiresIn - 120) * 1000);
         refreshTimer = window.setTimeout(() => {
-          void refreshHostToken().catch((err) => {
+          void refreshToken().catch((err) => {
             if (cancelled) return;
             setError(err instanceof Error ? err.message : t("errRefresh"));
             current?.disconnect();
@@ -498,10 +515,10 @@ export function Studio() {
         }, waitMs);
       }
       lk.on(RoomEvent.Disconnected, () => {
-        if (cancelled || !isHostRef.current) return;
+        if (cancelled) return;
         void (async () => {
           try {
-            const next = await refreshHostToken();
+            const next = await refreshToken();
             if (cancelled) return;
             await lk.connect(next.url, next.token);
             if (cancelled) {
@@ -526,7 +543,7 @@ export function Studio() {
       setRoom(lk);
       bump();
       if (minted.canPublish) await publishLocal(lk);
-      if (host) scheduleRefresh(minted.expiresIn);
+      scheduleRefresh(minted.expiresIn);
     })().catch((err) => setError(err instanceof Error ? err.message : t("errConnect")));
     return () => {
       cancelled = true;

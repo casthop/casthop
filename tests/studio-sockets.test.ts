@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { StudioDurableObject } from "../worker/index.ts";
-import { asChatText, asName, DEV_API_KEY, DEV_API_SECRET, MAX_STUDIO_SOCKETS, MAX_STUDIO_SOCKETS_PER_IDENTITY, MAX_STUDIO_SOCKETS_PER_IP, STUDIO_WS_ID_HEADER, STUDIO_WS_IP_HEADER, STUDIO_WS_PROTOCOL, guestSocketCredentials, guestSocketProtocols, sha256hex } from "../worker/security.ts";
+import { asChatText, asName, DEV_API_KEY, DEV_API_SECRET, MAX_STUDIO_GUEST_SOCKETS_PER_IP, MAX_STUDIO_SOCKETS, MAX_STUDIO_SOCKETS_PER_IDENTITY, MAX_STUDIO_SOCKETS_PER_IP, STUDIO_WS_ID_HEADER, STUDIO_WS_IP_HEADER, STUDIO_WS_PROTOCOL, guestSocketCredentials, guestSocketProtocols, sha256hex } from "../worker/security.ts";
 import type { Env, PublicStudio } from "../worker/types.ts";
 
 if (typeof globalThis.WebSocketPair === "undefined") {
@@ -117,6 +117,17 @@ test("guests behind one shared address are counted by guest, not by network", as
   assert.equal((await room.fetch(upgrade("203.0.113.10"))).status, 429, "no credential: still the network cap");
   assert.equal((await room.fetch(upgrade("203.0.113.10", "guest:g-ada"))).status, 101);
   assert.equal((await room.fetch(upgrade("203.0.113.10", "guest:g-bob"))).status, 101);
+  assert.equal(accepted(), 2);
+});
+
+test("guests from one network share a larger cap, so minting guests cannot fill the room", async () => {
+  const { ctx, accepted } = ctxWithSockets(MAX_STUDIO_GUEST_SOCKETS_PER_IP, { "net:203.0.113.10": MAX_STUDIO_GUEST_SOCKETS_PER_IP });
+  const room = new StudioDurableObject(ctx, env);
+  await create(room);
+  await joinGuest(room, "g-ada");
+  assert.equal((await room.fetch(upgrade("203.0.113.10", "guest:g-ada"))).status, 429);
+  assert.equal((await room.fetch(upgrade("198.51.100.2", "guest:g-ada"))).status, 101, "another network is not affected");
+  assert.equal((await room.fetch(upgrade("203.0.113.10", "host:host"))).status, 101, "a signed-in host is not capped by network");
   assert.equal(accepted(), 2);
 });
 

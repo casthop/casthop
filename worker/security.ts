@@ -342,6 +342,8 @@ export const MAX_STUDIO_SOCKETS = 256;
 export const MAX_STUDIO_SOCKETS_PER_IP = 8;
 /** Concurrent state sockets for one signed-in host or one joined guest, whatever network they are on. */
 export const MAX_STUDIO_SOCKETS_PER_IDENTITY = 4;
+/** Sockets joined guests may hold from one network together: two for each guest slot the network can have. */
+export const MAX_STUDIO_GUEST_SOCKETS_PER_IP = 2 * GUESTS_PER_SOURCE;
 /** Set by the Worker on a socket upgrade; a client-supplied value is ignored. */
 export const STUDIO_WS_IP_HEADER = "x-casthop-ip-bucket";
 /** Set by the Worker only after it checked a host session or a guest secret: `host:<id>` or `guest:<id>`. A client-supplied value is ignored. */

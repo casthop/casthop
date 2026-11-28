@@ -67,7 +67,8 @@ export function githubConfigured(env: Env): boolean {
   return Boolean(env.GITHUB_CLIENT_ID?.trim() && env.GITHUB_CLIENT_SECRET?.trim());
 }
 
-export async function loadSession(c: AppCtx): Promise<Authed | null> {
+/** `rotate: false` is for responses that cannot carry a Set-Cookie (a socket upgrade): no rotation, so no new token is lost. */
+export async function loadSession(c: AppCtx, opts: { rotate?: boolean } = {}): Promise<Authed | null> {
   await ensureDb(c.env.DB);
   const token = cookieValue(c.req.header("Cookie"), SESSION_COOKIE);
   if (!token) return null;
@@ -88,7 +89,7 @@ export async function loadSession(c: AppCtx): Promise<Authed | null> {
     return null;
   }
   const presentedCurrent = hash === row.token_hash;
-  if (presentedCurrent && now - row.rotated_at >= SESSION_ROTATE_MS) {
+  if (opts.rotate !== false && presentedCurrent && now - row.rotated_at >= SESSION_ROTATE_MS) {
     const nextToken = randomId(32);
     const nextHash = await sha256hex(nextToken);
     const rotated = await rotateSession(

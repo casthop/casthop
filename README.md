@@ -45,7 +45,7 @@ Step by step, with expected results and troubleshooting: [Getting started](site/
 
 ## Self-hosting
 
-Run the media servers on your own machine, then deploy the app with `bun run build && bunx wrangler deploy`. Use your own LiveKit keys (`lk generate-keys`). The public `devkey` only works on `127.0.0.1`. See [Self-hosting](site/src/content/docs/en/self-hosting.mdx).
+Run the media servers on your own machine, then deploy the app with `bun run build && bunx wrangler deploy`. Use your own LiveKit keys (`lk generate-keys`). The public `devkey` only works on `127.0.0.1`. Guest invite links (reusable and one-time) use `PUBLIC_ORIGIN`, the public address of your site. See [Self-hosting](site/src/content/docs/en/self-hosting.mdx).
 
 A hosted version of Casthop is coming. Self-hosting stays free.
 

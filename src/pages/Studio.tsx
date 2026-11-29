@@ -19,7 +19,12 @@ import {
   getStudio,
   inviteCohost,
   listCohosts,
+  listGuestInvites,
+  createGuestInvite,
+  setOpenGuestLink,
+  revokeGuestInvite,
   mintToken,
+  type PublicGuestInvite,
   pinChat,
   sendChat,
   setDestinations,
@@ -1138,9 +1143,13 @@ export function Studio() {
   }
 
   async function copyInvite() {
-    const url = `${location.origin}/join/${id}`;
-    await navigator.clipboard.writeText(url);
     setInviteOpen(true);
+    try {
+      const data = await listGuestInvites(id);
+      await navigator.clipboard.writeText(data.guestUrl || `${location.origin}/join/${id}`);
+    } catch {
+      await navigator.clipboard.writeText(`${location.origin}/join/${id}`);
+    }
   }
 
   async function promote(identity: string, on: boolean) {
@@ -1844,28 +1853,154 @@ export function Studio() {
         </div>
       ) : null}
 
-      {inviteOpen ? (
-        <div className="scrim" onClick={() => setInviteOpen(false)}>
-          <div className="dlg" role="dialog" aria-labelledby="invite-title" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <header>
-              <h2 id="invite-title">{t("inviteGuest")}</h2>
-              <button className="btn quiet" type="button" aria-label={t("close")} onClick={() => setInviteOpen(false)}>
-                <X className="i" size={16} strokeWidth={1.6} />
-              </button>
-            </header>
-            <p className="lead">{t("inviteLead")}</p>
-            <div className="dest">
-              <input readOnly value={`${location.origin}/join/${id}`} onFocus={(e) => e.currentTarget.select()} />
-            </div>
-            <footer>
-              <span />
-              <button className="btn primary" type="button" onClick={() => setInviteOpen(false)}>
-                {t("done")}
-              </button>
-            </footer>
-          </div>
+      {inviteOpen ? <InviteGuestDialog studioId={id} onClose={() => setInviteOpen(false)} /> : null}
+    </div>
+  );
+}
+
+function InviteGuestDialog({ studioId, onClose }: { studioId: string; onClose: () => void }) {
+  const { t, formatDateTime } = useI18n();
+  const fallbackUrl = `${location.origin}/join/${studioId}`;
+  const [guestUrl, setGuestUrl] = useState(fallbackUrl);
+  const [openLink, setOpenLink] = useState(true);
+  const [invites, setInvites] = useState<PublicGuestInvite[]>([]);
+  const [ttlHours, setTtlHours] = useState(24);
+  const [createdUrl, setCreatedUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+
+  async function refresh() {
+    const data = await listGuestInvites(studioId);
+    setGuestUrl(data.guestUrl || fallbackUrl);
+    setOpenLink(data.openLink);
+    setInvites(data.invites.filter((row) => !row.revoked));
+  }
+
+  useEffect(() => {
+    refresh().catch(() => undefined);
+  }, [studioId]);
+
+  async function onToggleOpen() {
+    const next = !openLink;
+    setBusy(true);
+    setNote("");
+    try {
+      const saved = await setOpenGuestLink(studioId, next);
+      setOpenLink(saved.openLink);
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : t("errInvite"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCreate() {
+    setBusy(true);
+    setNote("");
+    try {
+      const created = await createGuestInvite(studioId, ttlHours);
+      setCreatedUrl(created.url);
+      await refresh();
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : t("errInvite"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onRevoke(inviteId: string) {
+    setBusy(true);
+    setNote("");
+    try {
+      await revokeGuestInvite(studioId, inviteId);
+      await refresh();
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : t("errInvite"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="scrim" onClick={onClose}>
+      <div className="dlg" role="dialog" aria-labelledby="invite-title" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2 id="invite-title">{t("inviteGuest")}</h2>
+          <button className="btn quiet" type="button" aria-label={t("close")} onClick={onClose}>
+            <X className="i" size={16} strokeWidth={1.6} />
+          </button>
+        </header>
+        <p className="lead">{t("inviteLead")}</p>
+        <div className="dest">
+          <input
+            readOnly
+            aria-label={t("inviteOpenLink")}
+            value={guestUrl}
+            onFocus={(e) => e.currentTarget.select()}
+          />
         </div>
-      ) : null}
+        <div className="dest">
+          <div className="t">
+            <b>{t("inviteOpenLink")}</b>
+            <small>{t("inviteOpenLinkLead")}</small>
+          </div>
+          <button
+            type="button"
+            className={`sw${openLink ? " on" : ""}`}
+            aria-pressed={openLink}
+            aria-label={openLink ? t("inviteOpenOff") : t("inviteOpenOn")}
+            disabled={busy}
+            onClick={() => void onToggleOpen()}
+          />
+        </div>
+        <p className="lead">{t("inviteOnceLead")}</p>
+        <div className="invite-once">
+          <select
+            aria-label={t("inviteOnce")}
+            value={ttlHours}
+            onChange={(e) => setTtlHours(Number(e.target.value))}
+          >
+            <option value={1}>{t("inviteOnceHour")}</option>
+            <option value={24}>{t("inviteOnceDay")}</option>
+            <option value={168}>{t("inviteOnceWeek")}</option>
+          </select>
+          <button className="btn ghost" type="button" disabled={busy} onClick={() => void onCreate()}>
+            {t("inviteOnceCreate")}
+          </button>
+        </div>
+        {createdUrl ? (
+          <div className="dest">
+            <input
+              readOnly
+              aria-label={t("inviteOnceCreated")}
+              value={createdUrl}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+          </div>
+        ) : null}
+        {invites.map((row) => {
+          let status = t("inviteOnceUnused", { when: formatDateTime(row.expiresAt) });
+          if (row.used) status = t("inviteOnceUsed");
+          else if (Date.now() >= row.expiresAt) status = t("inviteOnceExpired");
+          return (
+            <div className="dest" key={row.id}>
+              <div className="t">
+                <small>{status}</small>
+              </div>
+              <button className="btn quiet" type="button" disabled={busy} onClick={() => void onRevoke(row.id)}>
+                {t("inviteOnceRevoke")}
+              </button>
+            </div>
+          );
+        })}
+        {note ? <p className="invite-note">{note}</p> : null}
+        <footer>
+          <span />
+          <button className="btn primary" type="button" onClick={onClose}>
+            {t("done")}
+          </button>
+        </footer>
+      </div>
     </div>
   );
 }

@@ -782,6 +782,42 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
       expect: { owner: 200, cohost: 200, guest: 200, signedOut: 200, expired: 404, outsider: 200 },
     },
     {
+      name: "GET guest-invites",
+      path: `/api/studios/${id}/guest-invites`,
+      init: {},
+      expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+      check: (who, body) => {
+        if (who !== "owner" && who !== "cohost") return;
+        const data = body as { guestUrl: string; openLink: boolean; invites: unknown[] };
+        assert.equal(data.guestUrl, `https://casthop.test/join/${id}`);
+        assert.equal(data.openLink, true);
+        assert.equal(JSON.stringify(data).includes("tokenHash"), false);
+      },
+    },
+    {
+      name: "POST guest-invites",
+      path: `/api/studios/${id}/guest-invites`,
+      init: { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+      expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+      check: (who, body) => {
+        if (who !== "owner" && who !== "cohost") return;
+        const data = body as { url: string };
+        assert.match(data.url, new RegExp(`^https://casthop\\.test/join/${id}\\?i=`));
+      },
+    },
+    {
+      name: "PATCH guest-invites",
+      path: `/api/studios/${id}/guest-invites`,
+      init: { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ openLink: true }) },
+      expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+    },
+    {
+      name: "DELETE guest-invites",
+      path: `/api/studios/${id}/guest-invites/missing`,
+      init: { method: "DELETE" },
+      expect: { owner: 404, cohost: 404, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+    },
+    {
       name: "GET cohosts",
       path: `/api/studios/${id}/cohosts`,
       init: {},

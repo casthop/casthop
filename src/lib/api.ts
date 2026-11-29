@@ -102,7 +102,7 @@ export function getHealth() {
 
 export async function mintToken(
   id: string,
-  body: { name: string; role: "host" | "guest"; identity?: string; guestSecret?: string },
+  body: { name: string; role: "host" | "guest"; identity?: string; guestSecret?: string; invite?: string },
 ) {
   return api<{
     token: string;
@@ -206,6 +206,36 @@ export async function pinChat(id: string, chatId: string | null) {
     method: "POST",
     body: JSON.stringify({ chatId }),
   });
+}
+
+export type PublicGuestInvite = {
+  id: string;
+  createdAt: number;
+  expiresAt: number;
+  used: boolean;
+  revoked: boolean;
+};
+
+export async function listGuestInvites(id: string) {
+  return api<{ openLink: boolean; invites: PublicGuestInvite[]; guestUrl: string }>(`/api/studios/${seg(id)}/guest-invites`);
+}
+
+export async function createGuestInvite(id: string, ttlHours?: number) {
+  return api<{ id: string; url: string; expiresAt: number }>(`/api/studios/${seg(id)}/guest-invites`, {
+    method: "POST",
+    body: JSON.stringify(ttlHours == null ? {} : { ttlHours }),
+  });
+}
+
+export async function setOpenGuestLink(id: string, openLink: boolean) {
+  return api<{ openLink: boolean }>(`/api/studios/${seg(id)}/guest-invites`, {
+    method: "PATCH",
+    body: JSON.stringify({ openLink }),
+  });
+}
+
+export async function revokeGuestInvite(id: string, inviteId: string) {
+  return api<{ ok: true }>(`/api/studios/${seg(id)}/guest-invites/${seg(inviteId)}`, { method: "DELETE" });
 }
 
 export async function listCohosts(id: string) {

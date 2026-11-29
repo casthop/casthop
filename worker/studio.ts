@@ -58,6 +58,18 @@ import {
   TOKEN_MINT_WINDOW_MS,
 } from "./security";
 import {
+  emptyGuestInviteStore,
+  findInviteByHash,
+  GUEST_INVITE_STORE_KEY,
+  isInviteTokenHash,
+  liveGuestInvites,
+  MAX_GUEST_INVITES,
+  parseInviteTtlHours,
+  publicGuestInvite,
+  type GuestInvite,
+  type GuestInviteStore,
+} from "./guest-invites";
+import {
   guestSecretOk,
   listEgressRaw,
   listRoomParticipantsRaw,
@@ -308,6 +320,63 @@ export class StudioDurableObject {
     }
 
     if (action === "join") return this.join(state, body, isHost);
+
+    if (action === "guest-invites-list") {
+      if (!isHost) return json({ error: "host key required" }, 403);
+      const store = await this.guestInviteStore();
+      return json({
+        openLink: store.openLink,
+        invites: liveGuestInvites(store.invites).map(publicGuestInvite),
+      });
+    }
+
+    if (action === "guest-invites-create") {
+      if (!isHost) return json({ error: "host key required" }, 403);
+      const ttlHours = parseInviteTtlHours(body.ttlHours);
+      if (ttlHours == null) return json({ error: "invalid ttl" }, 400);
+      if (!isInviteTokenHash(body.tokenHash)) return json({ error: "token hash required" }, 400);
+      const store = await this.guestInviteStore();
+      const now = Date.now();
+      store.invites = liveGuestInvites(store.invites, now);
+      if (store.invites.length >= MAX_GUEST_INVITES) {
+        await this.putGuestInviteStore(store);
+        return json({ error: "too many invites" }, 429);
+      }
+      const invite: GuestInvite = {
+        id: randomId(8),
+        tokenHash: body.tokenHash,
+        createdAt: now,
+        expiresAt: now + ttlHours * 60 * 60 * 1000,
+        usedBy: null,
+        revokedAt: null,
+      };
+      store.invites.push(invite);
+      await this.putGuestInviteStore(store);
+      return json({ id: invite.id, expiresAt: invite.expiresAt });
+    }
+
+    if (action === "guest-invites-revoke") {
+      if (!isHost) return json({ error: "host key required" }, 403);
+      const inviteId = asIdentity(body.inviteId);
+      if (!inviteId) return json({ error: "invite not found" }, 404);
+      const store = await this.guestInviteStore();
+      const row = store.invites.find((invite) => invite.id === inviteId);
+      if (!row) return json({ error: "invite not found" }, 404);
+      if (!row.revokedAt) {
+        row.revokedAt = Date.now();
+        await this.putGuestInviteStore(store);
+      }
+      return json({ ok: true });
+    }
+
+    if (action === "guest-invites-open") {
+      if (!isHost) return json({ error: "host key required" }, 403);
+      if (typeof body.openLink !== "boolean") return json({ error: "openLink required" }, 400);
+      const store = await this.guestInviteStore();
+      store.openLink = body.openLink;
+      await this.putGuestInviteStore(store);
+      return json({ openLink: store.openLink });
+    }
 
     if (action === "remove") {
       if (!isHost) return json({ error: "host key required" }, 403);
@@ -1876,6 +1945,30 @@ export class StudioDurableObject {
     if (isHostIdentity(identity) && !isHost) return json({ error: "host identity reserved" }, 403);
     this.pruneGuests(state);
     const existing = state.participants.find((p) => p.identity === identity);
+    const inviteHash = typeof body.inviteHash === "string" ? body.inviteHash : "";
+    let store: GuestInviteStore | null = null;
+    let invite: GuestInvite | null = null;
+    if (role === "guest") {
+      store = await this.guestInviteStore();
+      if (inviteHash) {
+        if (!isInviteTokenHash(inviteHash)) return json({ error: "bad invite" }, 403);
+        invite = findInviteByHash(store.invites, inviteHash);
+        if (invite) {
+          if (invite.revokedAt) return json({ error: "invite revoked" }, 403);
+          if (invite.usedBy) {
+            if (invite.usedBy !== identity) return json({ error: "invite used" }, 403);
+          } else if (Date.now() >= invite.expiresAt) {
+            return json({ error: "invite expired" }, 403);
+          }
+        } else if (!existing) {
+          // Used, expired, and revoked rows are dropped on save. A guest who already
+          // joined can reconnect with their secret even if this link is gone.
+          return json({ error: "bad invite" }, 403);
+        }
+      } else if (!existing && store.openLink === false) {
+        return json({ error: "invite required" }, 403);
+      }
+    }
     if (!existing) {
       if (role !== "host") {
         const admitted = await this.admitGuest(state, source);
@@ -1899,8 +1992,27 @@ export class StudioDurableObject {
     }
     state.emptySince = null;
     await this.putState(state);
+    // Claim after admit so a full studio or a kicked guest does not burn a one-time link.
+    if (invite && store && !invite.usedBy && !existing) {
+      invite.usedBy = identity;
+      await this.putGuestInviteStore(store);
+    }
     const person = state.participants.find((p) => p.identity === identity)!;
     return json({ ...publicState(state, { includeUrls: isHost }), onStage: person.onStage, role: person.role });
+  }
+
+  private async guestInviteStore(): Promise<GuestInviteStore> {
+    const raw = await this.ctx.storage.get<GuestInviteStore>(GUEST_INVITE_STORE_KEY);
+    if (!raw || typeof raw !== "object") return emptyGuestInviteStore();
+    return {
+      openLink: raw.openLink !== false,
+      invites: Array.isArray(raw.invites) ? raw.invites : [],
+    };
+  }
+
+  private async putGuestInviteStore(store: GuestInviteStore): Promise<void> {
+    store.invites = liveGuestInvites(store.invites);
+    await this.ctx.storage.put(GUEST_INVITE_STORE_KEY, store);
   }
 
   // Guest slots serve everyone with the invite link. One network gets a share of the join

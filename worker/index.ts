@@ -89,6 +89,14 @@ import {
 } from "./auth";
 import { destChatConfigured } from "./chat-ingest";
 import {
+  guestJoinUrl,
+  hashInviteToken,
+  parseInviteToken,
+  parseInviteTtlHours,
+  randomInviteToken,
+  type PublicGuestInvite,
+} from "./guest-invites";
+import {
   concatChunkStream,
   downloadChunkKeys,
   downloadName,
@@ -332,13 +340,13 @@ app.post("/api/studios", async (c) => {
     return c.json({ error: "failed to create studio" }, 500);
   }
   const id = created.id;
-  const origin = new URL(c.req.url).origin;
+  const origin = publicOrigin(c.env, c.req.url) ?? new URL(c.req.url).origin;
   return c.json({
     id,
     title,
     role: "owner" as const,
     hostUrl: `${origin}/studio/${id}`,
-    guestUrl: `${origin}/join/${id}`,
+    guestUrl: guestJoinUrl(origin, id),
   });
 });
 
@@ -674,6 +682,7 @@ app.post("/api/studios/:id/token", async (c) => {
     role?: "host" | "guest";
     identity?: string;
     guestSecret?: string;
+    invite?: string;
   };
   const sess = await loadSession(c);
   attachSessionCookie(c, sess?.cookie);
@@ -706,6 +715,14 @@ app.post("/api/studios/:id/token", async (c) => {
     });
   }
 
+  const inviteRaw = typeof body.invite === "string" ? body.invite.trim() : "";
+  let inviteHash = "";
+  if (inviteRaw) {
+    const token = parseInviteToken(inviteRaw);
+    if (!token) return c.json({ error: "bad invite" }, 400);
+    inviteHash = await hashInviteToken(token);
+  }
+
   let identity: string;
   let guestSecret: string;
   if (body.guestSecret && body.identity) {
@@ -722,7 +739,13 @@ app.post("/api/studios/:id/token", async (c) => {
   const name = asName(body.name, "Guest");
   // "local" means no trusted client address; a shared bucket would cap the whole studio.
   const source = ip === "local" ? "" : ipBucket(ip);
-  const joined = await doAction(c.env, id, "join", { identity, name, role: "guest", source });
+  const joined = await doAction(c.env, id, "join", {
+    identity,
+    name,
+    role: "guest",
+    source,
+    ...(inviteHash ? { inviteHash } : {}),
+  });
   if (!joined.ok) return new Response(joined.body, { status: joined.status, headers: joined.headers });
   const joinedBody = (await joined.json()) as { onStage?: boolean };
   const canPublish = Boolean(joinedBody.onStage);
@@ -1093,6 +1116,65 @@ app.post("/api/studios/:id/live", async (c) => {
   if (res.status === 403) return c.json({ error: "host access required" }, 403);
   // Clips need a live stream, so drop the private program segments once stopped.
   if (!body.live && res.ok) await deleteLivePrefix(await storeFor(c.env, id), id);
+  return new Response(res.body, { status: res.status, headers: res.headers });
+});
+
+app.get("/api/studios/:id/guest-invites", async (c) => {
+  const id = c.req.param("id");
+  const sess = await loadSession(c);
+  attachSessionCookie(c, sess?.cookie);
+  const host = await hostAuth(c.env, id, sess?.account);
+  if (!host) return c.json({ error: "host access required" }, 403);
+  const origin = publicOrigin(c.env, c.req.url);
+  const res = await doAction(c.env, id, "guest-invites-list", { hostKey: host.hostKey });
+  if (!res.ok) return new Response(res.body, { status: res.status, headers: res.headers });
+  const data = (await res.json()) as { openLink: boolean; invites: PublicGuestInvite[] };
+  return c.json({
+    openLink: data.openLink,
+    invites: data.invites,
+    guestUrl: origin ? guestJoinUrl(origin, id) : "",
+  });
+});
+
+app.post("/api/studios/:id/guest-invites", async (c) => {
+  const id = c.req.param("id");
+  const sess = await loadSession(c);
+  attachSessionCookie(c, sess?.cookie);
+  const host = await hostAuth(c.env, id, sess?.account);
+  if (!host) return c.json({ error: "host access required" }, 403);
+  const origin = publicOrigin(c.env, c.req.url);
+  if (!origin) return c.json({ error: "PUBLIC_ORIGIN required" }, 503);
+  const body = (await c.req.json().catch(() => ({}))) as { ttlHours?: unknown };
+  const ttlHours = parseInviteTtlHours(body.ttlHours);
+  if (ttlHours == null) return c.json({ error: "invalid ttl" }, 400);
+  const token = randomInviteToken();
+  const tokenHash = await hashInviteToken(token);
+  const res = await doAction(c.env, id, "guest-invites-create", { hostKey: host.hostKey, tokenHash, ttlHours });
+  if (!res.ok) return new Response(res.body, { status: res.status, headers: res.headers });
+  const created = (await res.json()) as { id: string; expiresAt: number };
+  return c.json({ id: created.id, url: guestJoinUrl(origin, id, token), expiresAt: created.expiresAt });
+});
+
+app.patch("/api/studios/:id/guest-invites", async (c) => {
+  const id = c.req.param("id");
+  const sess = await loadSession(c);
+  attachSessionCookie(c, sess?.cookie);
+  const host = await hostAuth(c.env, id, sess?.account);
+  if (!host) return c.json({ error: "host access required" }, 403);
+  const body = (await c.req.json().catch(() => ({}))) as { openLink?: unknown };
+  if (typeof body.openLink !== "boolean") return c.json({ error: "openLink required" }, 400);
+  const res = await doAction(c.env, id, "guest-invites-open", { hostKey: host.hostKey, openLink: body.openLink });
+  return new Response(res.body, { status: res.status, headers: res.headers });
+});
+
+app.delete("/api/studios/:id/guest-invites/:inviteId", async (c) => {
+  const id = c.req.param("id");
+  const inviteId = c.req.param("inviteId");
+  const sess = await loadSession(c);
+  attachSessionCookie(c, sess?.cookie);
+  const host = await hostAuth(c.env, id, sess?.account);
+  if (!host) return c.json({ error: "host access required" }, 403);
+  const res = await doAction(c.env, id, "guest-invites-revoke", { hostKey: host.hostKey, inviteId });
   return new Response(res.body, { status: res.status, headers: res.headers });
 });
 

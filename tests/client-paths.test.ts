@@ -14,6 +14,7 @@ import {
   sendEgressBeat,
   setClipVisibility,
   setReplayVisibility,
+  setTalkback,
 } from "../src/lib/api.ts";
 import { completeIsoTrack, uploadIsoChunk } from "../src/lib/iso-recorder.ts";
 import { putLiveFile } from "../src/lib/live-program-buffer.ts";
@@ -65,6 +66,7 @@ test("a crafted studio id stays inside its own /api/studios path", async () => {
       await assert.rejects(async () => sendEgressBeat(id, "token", "eg"), /invalid path segment/);
       await assert.rejects(async () => mintToken(id, { name: "Guest", role: "guest" }), /invalid path segment/);
       await assert.rejects(async () => listGuestInvites(id), /invalid path segment/);
+      await assert.rejects(async () => setTalkback(id, "g-1", true), /invalid path segment/);
       continue;
     }
     await getStudio(id);
@@ -73,9 +75,10 @@ test("a crafted studio id stays inside its own /api/studios path", async () => {
     await listGuestInvites(id);
     await createGuestInvite(id);
     await setOpenGuestLink(id, true);
+    await setTalkback(id, "g-1", true);
   }
   for (const path of seen) {
-    assertOwnPath(path, /^\/api\/studios\/[^/]+(\/(egress-beat|token|guest-invites))?$/);
+    assertOwnPath(path, /^\/api\/studios\/[^/]+(\/(egress-beat|token|guest-invites|talkback))?$/);
   }
 });
 
@@ -136,6 +139,7 @@ test("dot ids are refused before any request", async () => {
     (id) => getStudio(id),
     (id) => sendEgressBeat(id, "token", "eg"),
     (id) => mintToken(id, { name: "Guest", role: "guest" }),
+    (id) => setTalkback(id, "g-1", true),
     (id) => listGuestInvites(id),
     (id) => createGuestInvite(id),
     (id) => setOpenGuestLink(id, true),
@@ -165,6 +169,7 @@ test("api wrappers reject instead of throwing synchronously on dot ids", async (
     (id) => getStudio(id),
     (id) => sendEgressBeat(id, "token", "eg"),
     (id) => mintToken(id, { name: "Guest", role: "guest" }),
+    (id) => setTalkback(id, "g-1", true),
     (id) => listGuestInvites(id),
     (id) => createGuestInvite(id),
     (id) => setOpenGuestLink(id, true),

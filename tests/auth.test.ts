@@ -474,6 +474,7 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
           assert.equal(s.destinations[0]?.aspect, "landscape");
           assert.equal(s.viewerRole, "guest");
         }
+        assert.equal(s.talkback, null);
       },
     },
     {
@@ -511,6 +512,18 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
       path: `/api/studios/${id}/stage`,
       init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ identity: guestMint.identity, on: true }) },
       expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+    },
+    {
+      name: "POST talkback",
+      path: `/api/studios/${id}/talkback`,
+      init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ identity: guestMint.identity, on: true }) },
+      expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+      check: (who, body) => {
+        if (who !== "owner" && who !== "cohost") return;
+        const s = body as PublicStudio;
+        assert.equal(s.talkback?.to, guestMint.identity);
+        assert.ok(s.talkback?.from);
+      },
     },
     {
       name: "POST layout",
@@ -888,6 +901,52 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
   }
   // Guest / signed-out / expired / outsider must not have started Egress. Owner and cohost may have.
   assert.ok(egressStarts >= startsBefore);
+});
+
+test("only a host or co-host can start talkback, and it ends when the listener leaves", async () => {
+  const env = makeEnv();
+  const ownerCookie = await signIn(env, "talkback-owner@example.com");
+  const { id } = await createStudio(env, ownerCookie);
+  const guest = await json<{ identity: string }>(
+    await app.request(
+      `https://casthop.test/api/studios/${id}/token`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Ada", role: "guest" }) },
+      env,
+    ),
+  );
+  const talk = (cookie: string, body: { identity: string; on: boolean }) =>
+    app.request(
+      `https://casthop.test/api/studios/${id}/talkback`,
+      { method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie }, body: JSON.stringify(body) },
+      env,
+    );
+
+  assert.equal((await talk("", { identity: guest.identity, on: true })).status, 403);
+  const started = await talk(ownerCookie, { identity: guest.identity, on: true });
+  assert.equal(started.status, 200, await started.clone().text());
+  assert.deepEqual((await json<PublicStudio>(started)).talkback, { from: HOST_IDENTITY, to: guest.identity });
+  assert.equal((await talk(ownerCookie, { identity: HOST_IDENTITY, on: true })).status, 400);
+  assert.equal((await talk(ownerCookie, { identity: "g-missing", on: true })).status, 404);
+
+  const leave = JSON.stringify({
+    event: "participant_left",
+    room: { name: id },
+    participant: { identity: guest.identity },
+  });
+  const webhook = await app.request(
+    "https://casthop.test/api/livekit/webhook",
+    { method: "POST", headers: { Authorization: await signLivekitWebhook(env, leave) }, body: leave },
+    env,
+  );
+  assert.equal(webhook.status, 200, await webhook.clone().text());
+  const after = await json<PublicStudio>(await app.request(`https://casthop.test/api/studios/${id}`, {}, env));
+  assert.equal(after.talkback, null);
+
+  const again = await talk(ownerCookie, { identity: guest.identity, on: true });
+  assert.equal(again.status, 200);
+  const stopped = await talk(ownerCookie, { identity: guest.identity, on: false });
+  assert.equal(stopped.status, 200);
+  assert.equal((await json<PublicStudio>(stopped)).talkback, null);
 });
 
 test("H1: guests cannot pick identity, impersonate host, or steal another guest", async () => {

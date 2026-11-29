@@ -4,6 +4,7 @@ import { pickComposeBackend, VERT_H, VERT_W } from "../lib/compositor";
 import { startProgramCompose, type ProgramCompose } from "../lib/program-compose";
 import { getStudio, sendEgressBeat } from "../lib/api";
 import { startLiveProgramBuffer } from "../lib/live-program-buffer";
+import { isProgramAudioTrack, isTalkbackName } from "../lib/talkback";
 import { CaptionTracker } from "../lib/caption-overlay";
 import { egressLayoutMode, isPortraitLayout, shouldWriteLiveBuffer } from "../lib/egress-layout";
 import { HEARTBEAT_BEAT_MS } from "../../worker/egress";
@@ -41,9 +42,11 @@ export function EgressTemplate() {
     let liveBuffer: { stop: () => void; addAudio: (el: HTMLMediaElement) => void } | null = null;
     let cancelled = false;
 
-    const attach = (track: Track) => {
+    const attach = (track: Track, trackName?: string) => {
       if (!compose) return;
       if (track.kind === Track.Kind.Audio) {
+        // Talkback is a private IFB track; tab capture would pick it up if attached.
+        if (!isProgramAudioTrack({ kind: "audio", name: trackName })) return;
         const el = track.attach() as HTMLMediaElement;
         el.autoplay = true;
         el.muted = false;
@@ -101,7 +104,16 @@ export function EgressTemplate() {
         compose.stop();
         return;
       }
-      room.on(RoomEvent.TrackSubscribed, (track) => attach(track));
+      room.on(RoomEvent.TrackPublished, (pub) => {
+        if (isTalkbackName(pub.trackName)) pub.setSubscribed(false);
+      });
+      room.on(RoomEvent.TrackSubscribed, (track, pub) => {
+        if (isTalkbackName(pub.trackName)) {
+          pub.setSubscribed(false);
+          return;
+        }
+        attach(track, pub.trackName);
+      });
       room.on(RoomEvent.TrackUnsubscribed, (track) => detach(track));
       const signalReady = () => console.log("START_RECORDING");
       if (url && token) {

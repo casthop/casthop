@@ -194,6 +194,7 @@ export function publicState(state: StudioState, opts: { includeUrls: boolean }):
     bannerSubtitle: state.bannerSubtitle,
     destinations: publicDestinations(state.destinations, opts.includeUrls),
     participants: state.participants,
+    talkback: state.talkback ?? null,
     chat: state.chat,
     pinnedChat: state.pinnedChat ?? null,
     captions: state.captions ?? defaultCaptions(),

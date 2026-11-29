@@ -726,6 +726,7 @@ export function normalizeStudio(state: StudioState): StudioState {
     separateRecordings: state.separateRecordings ?? false,
     isoSessionId: state.isoSessionId ?? null,
     isoTracks: state.isoTracks ?? [],
+    talkback: state.talkback ?? null,
     destinations: state.destinations.map((d) => ({
       ...d,
       aspect: destAspectOf(d),

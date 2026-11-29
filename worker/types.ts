@@ -49,6 +49,12 @@ export type ParticipantInfo = {
   joinedAt: number;
 };
 
+/** Host/co-host talking privately to one person. Not program audio. */
+export type Talkback = {
+  from: string;
+  to: string;
+};
+
 export type ChatMessage = {
   id: string;
   from: string;
@@ -149,6 +155,8 @@ export type StudioState = {
   bannerSubtitle: string;
   destinations: Destination[];
   participants: ParticipantInfo[];
+  /** Host/co-host hold-to-talk to one person. Omitted on older stored rows. */
+  talkback?: Talkback | null;
   /** Identities removed from the studio; join rejects them until they are a member again. */
   kickedIdentities?: string[];
   chat: ChatMessage[];
@@ -313,6 +321,7 @@ export type PublicStudio = Omit<
   destinations: PublicDestination[];
   egressId?: string | null;
   livePhase: LivePhase;
+  talkback: Talkback | null;
 };
 
 export const MAX_ON_STAGE = 6;

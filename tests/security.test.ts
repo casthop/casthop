@@ -99,6 +99,7 @@ test("publicState never serializes the stream key or recording path for guests",
   const pub = publicState(state(secretUrl), { includeUrls: false });
   assert.equal(pub.livePhase, "live");
   assert.equal(pub.destinations[0]?.status, "idle");
+  assert.equal(pub.talkback, null);
 });
 
 test("host publicState includes destination urls", () => {
@@ -305,6 +306,8 @@ test("egress template attaches unmuted audio tracks", () => {
   assert.match(src, /el\.muted = false/);
   assert.match(src, /document\.body\.appendChild\(el\)/);
   assert.match(src, /if \(track\.kind === Track\.Kind\.Audio\)/);
+  assert.match(src, /isProgramAudioTrack/);
+  assert.match(src, /isTalkbackName/);
   assert.match(src, /room\.connect\(url, token\)\.then\(signalReady\)/);
 });
 

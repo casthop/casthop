@@ -52,7 +52,7 @@ Les nouveaux studios ne les copient que si elles pointent vers `127.0.0.1`. N’
 
 | Nom | Ce que ça fait | Quand le changer | Défaut |
 |---|---|---|---|
-| `PUBLIC_ORIGIN` | L’adresse publique de votre site, utilisée dans les e-mails de connexion, les invitations de co-hôte et le callback GitHub. | Toujours sur un vrai serveur, par exemple `https://studio.example.com`. Sans elle, la connexion échoue hors de `127.0.0.1`. | non défini |
+| `PUBLIC_ORIGIN` | L’adresse publique de votre site, utilisée dans les e-mails de connexion, les invitations de co-hôte, les liens d’invitation des invités et le callback GitHub. | Toujours sur un vrai serveur, par exemple `https://studio.example.com`. Sans elle, la connexion échoue hors de `127.0.0.1`. | non défini |
 | `HOST_KEY_SECRET` | Secret distinct pour les clés d’hôte dans l’application. Se rabat sur `LIVEKIT_API_SECRET`. | Toujours sur un vrai serveur, pour que changer les clés LiveKit plus tard ne verrouille pas les studios. | non défini |
 | `CASTHOP_TRUST_FORWARDED` | `1` fait confiance à l’adresse client de `X-Forwarded-For` et `CF-Connecting-IP`. La connexion et les limites d’invités utilisent cette adresse. | Seulement derrière votre propre reverse proxy (nginx, Caddy). Inutile sur Cloudflare. Jamais pour `bun run dev`. | non défini |
 | `CASTHOP_DEV` | `1` signifie développement local : les liens de connexion s’affichent dans le terminal au lieu d’être envoyés par mail. Refusé si LiveKit et `PUBLIC_ORIGIN` ne sont pas sur `127.0.0.1`. | Défini dans `.dev.vars.example`. Jamais sur un Worker déployé. | `1` en local |

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AlertCircle, Aperture, AudioLines, Check, Circle, Mic, MicOff, Video, VideoOff } from "lucide-react";
 import { Logo } from "../components/Logo";
 import { LanguageSwitcher, useI18n, type MessageKey } from "../i18n";
@@ -10,7 +10,7 @@ import { copyDenoisePref, loadDenoisePref, saveDenoisePrefPair } from "../lib/de
 import { attachWorkletMeter } from "../lib/effects";
 import { fxBackendForDenoise } from "../lib/fx";
 import { listDevices, openPreviewMedia, type DeviceSet } from "../lib/media";
-import { saveSession } from "../lib/session";
+import { loadSession, saveSession } from "../lib/session";
 import { isVirtualAudioDevice } from "../lib/virtual-audio";
 import { LocalPreview } from "../components/VideoTile";
 
@@ -62,10 +62,20 @@ function CheckRow({
   );
 }
 
+const INVITE_ERR: Record<string, MessageKey> = {
+  "invite required": "guestInviteRequired",
+  "invite expired": "guestInviteExpired",
+  "invite used": "guestInviteUsed",
+  "invite revoked": "guestInviteRevoked",
+  "bad invite": "guestInviteBad",
+};
+
 export function GuestJoin() {
   const { id = "" } = useParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   const { t } = useI18n();
+  const invite = params.get("i") ?? "";
   const [title, setTitle] = useState("");
   const [cohostInvite, setCohostInvite] = useState(false);
   const [name, setName] = useState<string | null>(null);
@@ -240,7 +250,14 @@ export function GuestJoin() {
     setBusy(true);
     setError("");
     try {
-      const token = await mintToken(id, { name: nameValue.trim() || t("guestDefaultName"), role: "guest" });
+      const saved = loadSession(id);
+      const token = await mintToken(id, {
+        name: nameValue.trim() || t("guestDefaultName"),
+        role: "guest",
+        invite: invite || undefined,
+        identity: saved?.guestSecret ? saved.identity : undefined,
+        guestSecret: saved?.guestSecret,
+      });
       saveSession({
         studioId: id,
         identity: token.identity,
@@ -253,7 +270,9 @@ export function GuestJoin() {
       stream?.getTracks().forEach((track) => track.stop());
       navigate(`/studio/${id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("guestJoinFailed"));
+      const message = err instanceof Error ? err.message : "";
+      const key = INVITE_ERR[message];
+      setError(key ? t(key) : message || t("guestJoinFailed"));
     } finally {
       setBusy(false);
     }

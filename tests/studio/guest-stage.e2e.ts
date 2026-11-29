@@ -41,12 +41,23 @@ async function inviteUrl(screen: Screen): Promise<string> {
   await expect(screen.getByRole("button", "Settings")).toBeVisible();
   await screen.getByRole("button", "Invite guest").click();
   await expect(screen.getByRole("heading", "Invite guest")).toBeVisible();
-  const joinUrl = await screen.getByDisplayValue(/\/join\//).inputValue();
+  const joinUrl = await screen.getByLabel("Reusable guest link").inputValue();
   await screen.getByRole("button", "Done").click();
   return joinUrl;
 }
 
 describe("guest invite and stage", { session: "host" }, () => {
+  test("creates a one-time guest link in the invite dialog", async ({ app, screen, studio }) => {
+    await app.open(`/studio/${studio.id}`);
+    await expect(screen.getByRole("button", "Invite guest")).toBeVisible();
+    await screen.getByRole("button", "Invite guest").click();
+    await expect(screen.getByRole("heading", "Invite guest")).toBeVisible();
+    await expect(screen.getByLabel("Reusable guest link")).toBeVisible();
+    await screen.getByRole("button", "Create").click();
+    const once = await screen.getByLabel("Copy now. This will not be shown again.").inputValue();
+    expect(once).toMatch(/\/join\/.+\?i=/);
+  });
+
   test("invites a guest in a second browser and puts them on stage", async ({ app, screen, studio }) => {
     await app.open(`/studio/${studio.id}`);
     const joinUrl = await inviteUrl(screen);

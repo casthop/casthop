@@ -6,6 +6,10 @@ import {
   getStudio,
   isoDownloadPath,
   mintToken,
+  listGuestInvites,
+  createGuestInvite,
+  revokeGuestInvite,
+  setOpenGuestLink,
   removeCohost,
   sendEgressBeat,
   setClipVisibility,
@@ -60,14 +64,18 @@ test("a crafted studio id stays inside its own /api/studios path", async () => {
       await assert.rejects(async () => getStudio(id), /invalid path segment/);
       await assert.rejects(async () => sendEgressBeat(id, "token", "eg"), /invalid path segment/);
       await assert.rejects(async () => mintToken(id, { name: "Guest", role: "guest" }), /invalid path segment/);
+      await assert.rejects(async () => listGuestInvites(id), /invalid path segment/);
       continue;
     }
     await getStudio(id);
     await sendEgressBeat(id, "token", "eg");
     await mintToken(id, { name: "Guest", role: "guest" });
+    await listGuestInvites(id);
+    await createGuestInvite(id);
+    await setOpenGuestLink(id, true);
   }
   for (const path of seen) {
-    assertOwnPath(path, /^\/api\/studios\/[^/]+(\/(egress-beat|token))?$/);
+    assertOwnPath(path, /^\/api\/studios\/[^/]+(\/(egress-beat|token|guest-invites))?$/);
   }
 });
 
@@ -89,6 +97,7 @@ test("crafted replay and clip ids stay inside their paths", async () => {
 test("crafted nested studio ids stay inside their own path segments", async () => {
   for (const hostile of ["../auth/logout?x=", ".", ".."]) {
     if (isDotSeg(hostile)) {
+      await assert.rejects(async () => revokeGuestInvite("studio", hostile), /invalid path segment/);
       await assert.rejects(async () => removeCohost("studio", hostile), /invalid path segment/);
       await assert.rejects(async () => setReplayVisibility("studio", hostile, "public"), /invalid path segment/);
       await assert.rejects(async () => setClipVisibility("studio", hostile, "public"), /invalid path segment/);
@@ -104,6 +113,7 @@ test("crafted nested studio ids stay inside their own path segments", async () =
       assert.throws(() => isoDownloadPath("studio", hostile), /invalid path segment/);
       continue;
     }
+    await revokeGuestInvite("studio", hostile);
     await removeCohost("studio", hostile);
     await setReplayVisibility("studio", hostile, "public");
     await setClipVisibility("studio", hostile, "public");
@@ -115,7 +125,7 @@ test("crafted nested studio ids stay inside their own path segments", async () =
   for (const path of seen) {
     assertOwnPath(
       path,
-      /^\/api\/studios\/studio\/(cohosts|replays|clips|iso)\/[^/]+(\/(chunks\/0|complete))?$|^\/api\/studios\/studio\/live-hls\/[^/]+$/,
+      /^\/api\/studios\/studio\/(cohosts|replays|clips|iso|guest-invites)\/[^/]+(\/(chunks\/0|complete))?$|^\/api\/studios\/studio\/live-hls\/[^/]+$/,
     );
   }
 });
@@ -126,6 +136,10 @@ test("dot ids are refused before any request", async () => {
     (id) => getStudio(id),
     (id) => sendEgressBeat(id, "token", "eg"),
     (id) => mintToken(id, { name: "Guest", role: "guest" }),
+    (id) => listGuestInvites(id),
+    (id) => createGuestInvite(id),
+    (id) => setOpenGuestLink(id, true),
+    (id) => revokeGuestInvite("studio", id),
     (id) => getReplay(id),
     (id) => getClip(id),
     (id) => removeCohost("studio", id),
@@ -151,6 +165,10 @@ test("api wrappers reject instead of throwing synchronously on dot ids", async (
     (id) => getStudio(id),
     (id) => sendEgressBeat(id, "token", "eg"),
     (id) => mintToken(id, { name: "Guest", role: "guest" }),
+    (id) => listGuestInvites(id),
+    (id) => createGuestInvite(id),
+    (id) => setOpenGuestLink(id, true),
+    (id) => revokeGuestInvite("studio", id),
     (id) => getReplay(id),
     (id) => getClip(id),
     (id) => removeCohost("studio", id),

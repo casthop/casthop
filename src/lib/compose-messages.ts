@@ -1,4 +1,5 @@
 import type { ComposeBackend } from "./compose-backend";
+import type { ComposeTileRole } from "./compose-sources";
 import type { LayoutMode } from "./wasm";
 
 export type ComposePin = { name: string; text: string };
@@ -14,7 +15,7 @@ export type ComposeWorkerIn =
       mode: LayoutMode;
       writable?: WritableStream<VideoFrame>;
     }
-  | { type: "add"; id: string; readable: ReadableStream<VideoFrame> }
+  | { type: "add"; id: string; readable: ReadableStream<VideoFrame>; role?: ComposeTileRole }
   | { type: "remove"; id: string }
   | { type: "meta"; mode: LayoutMode; title: string; subtitle: string; pin?: ComposePin | null; caption?: ComposeCaption | null }
   | { type: "snapshot" }

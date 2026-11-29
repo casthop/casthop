@@ -15,10 +15,15 @@ const VIDEO_EVENTS = [
   ParticipantEvent.TrackUnmuted,
 ] as const;
 
-function videoPublication(participant?: Participant): TrackPublication | undefined {
+function videoPublication(
+  participant: Participant | undefined,
+  prefer?: "camera" | "screen",
+): TrackPublication | undefined {
   if (!participant) return undefined;
   const cam = participant.getTrackPublication(Track.Source.Camera);
   const screen = participant.getTrackPublication(Track.Source.ScreenShare);
+  if (prefer === "camera") return cam;
+  if (prefer === "screen") return screen;
   return screen?.track ? screen : cam;
 }
 
@@ -29,6 +34,7 @@ export function VideoTile({
   muted,
   tone,
   booth,
+  prefer,
 }: {
   participant?: Participant;
   label: string;
@@ -36,6 +42,7 @@ export function VideoTile({
   muted?: boolean;
   tone?: "cam1" | "cam2" | "cam3";
   booth?: boolean;
+  prefer?: "camera" | "screen";
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLVideoElement>(null);
@@ -47,7 +54,7 @@ export function VideoTile({
     let attached: TrackPublication["track"];
 
     const sync = () => {
-      const pub = videoPublication(participant);
+      const pub = videoPublication(participant, prefer);
       const track = pub?.track;
       if (attached !== track) {
         attached?.detach(el);
@@ -75,7 +82,7 @@ export function VideoTile({
       attached?.detach(el);
       el.srcObject = null;
     };
-  }, [participant]);
+  }, [participant, prefer]);
 
   return (
     <div className={["tile", tone, booth ? "booth" : ""].filter(Boolean).join(" ")}>
@@ -106,6 +113,27 @@ export function VideoTile({
           <span className="sr-only">{t("micOff")}</span>
         </span>
       ) : null}
+    </div>
+  );
+}
+
+export function MediaTile({ video, label }: { video: HTMLVideoElement; label: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = host.current;
+    if (!box) return;
+    video.playsInline = true;
+    video.muted = false;
+    video.style.position = "static";
+    video.style.left = "auto";
+    box.insertBefore(video, box.firstChild);
+    return () => {
+      video.remove();
+    };
+  }, [video]);
+  return (
+    <div className="tile booth cam1 media" ref={host}>
+      <span className="name">{label}</span>
     </div>
   );
 }

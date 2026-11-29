@@ -60,8 +60,9 @@ export function EgressTemplate() {
       }
       if (track.kind !== Track.Kind.Video) return;
       const id = track.sid ?? track.mediaStreamTrack.id;
+      const role = track.source === Track.Source.ScreenShare ? "main" : "cam";
       if (compose.thread === "worker") {
-        compose.addSource(id, track.mediaStreamTrack);
+        compose.addSource(id, track.mediaStreamTrack, role);
         return;
       }
       const el = track.attach() as HTMLVideoElement;
@@ -74,7 +75,7 @@ export function EgressTemplate() {
       el.style.left = "-9999px";
       document.body.appendChild(el);
       videoEls.push(el);
-      compose.addSource(id, el);
+      compose.addSource(id, el, role);
     };
 
     const detach = (track: Track) => {

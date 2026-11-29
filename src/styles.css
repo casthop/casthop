@@ -310,6 +310,11 @@ a {
   display: block;
 }
 
+.studio .tile.media video {
+  object-fit: contain;
+  background: #050505;
+}
+
 .silhouette {
   position: absolute;
   inset: 0;

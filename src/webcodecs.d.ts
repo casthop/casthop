@@ -23,3 +23,7 @@ declare const MediaStreamTrackGenerator: {
   prototype: MediaStreamTrackGenerator;
   new <T = VideoFrame>(init: MediaStreamTrackGeneratorInit): MediaStreamTrackGenerator<T>;
 };
+
+interface HTMLMediaElement {
+  captureStream(frameRate?: number): MediaStream;
+}

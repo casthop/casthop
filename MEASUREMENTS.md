@@ -199,3 +199,11 @@ Time to first frame, this machine:
 | ffmpeg decode first frame from the on-disk playlist | **101 ms** |
 
 Playlist + first segment from the Worker is ~1 ms locally (under the 10 ms HTTP glue budget). Browser MSE / hls.js would add decode on top of the 101 ms ffmpeg number. WASM does not help here: packaging is ffmpeg copy, serving is Worker + R2.
+
+## 10. File playback on stage (this PR)
+
+Host MP4/WebM playback decodes in a `<video>` and uses `captureStream(0)` (decoder clock) plus Web Audio at gain 0.75. Tracks publish as LiveKit ScreenShare with `contentHint = motion` and `degradationPreference = maintain-framerate`, no simulcast. The compositor is unchanged: same Canvas2D Worker at 30 fps, screen-share sources first so the file is the large pane (and the top 9:16 tile).
+
+This is not a compose blit change. WASM is not on this path; the browser decoder already wins. Screen share of a playing clip (`getDisplayMedia`) stays available but is the choppy path this avoids.
+
+No `/internal/bench` number: the extra work is one `drawImage` of a decoded frame the compositor already does for camera tiles.

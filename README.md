@@ -11,7 +11,7 @@ Casthop is an open-source live studio that runs in the browser, and you can run 
 
 - **Guests join from a link.** No account, no install. They wait backstage until you bring them on. Up to six people on stage.
 - **Co-hosts.** Invite someone by email. They become a co-host once they accept.
-- **Layouts.** Solo, side by side, and screen plus cameras. Screen share, lower-third banner, background blur and noise suppression, all on the device.
+- **Layouts.** Solo, side by side, and screen plus cameras. Screen share, play an MP4 or WebM on stage, lower-third banner, background blur and noise suppression, all on the device.
 - **Stream to several sites at once.** One mix goes to every RTMP address you add, each with its own status. If a stream drops, it retries on its own.
 - **Wide and vertical together.** Each destination can take 16:9 or a stacked 9:16 version for Shorts, Reels or TikTok.
 - **Recording, replays and clips.** The mixed show is saved as an MP4. Publish it as a private or public replay. While live, Clip saves the last 30 or 60 seconds.

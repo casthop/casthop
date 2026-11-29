@@ -55,16 +55,63 @@ export function placeholderStream(name: string, hue: number): MediaStream {
   return new MediaStream([...video.getVideoTracks(), silentAudioTrack()]);
 }
 
+function audioConstraint(micId?: string): MediaTrackConstraints | true {
+  return micId ? { deviceId: { exact: micId } } : true;
+}
+
+function videoConstraint(cameraId?: string): MediaTrackConstraints {
+  return cameraId
+    ? { deviceId: { exact: cameraId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    : { width: { ideal: 1280 }, height: { ideal: 720 } };
+}
+
 export async function openUserMedia(opts: { cameraId?: string; micId?: string }): Promise<MediaStream> {
   try {
     return await navigator.mediaDevices.getUserMedia({
-      audio: opts.micId ? { deviceId: { exact: opts.micId } } : true,
-      video: opts.cameraId
-        ? { deviceId: { exact: opts.cameraId }, width: { ideal: 1280 }, height: { ideal: 720 } }
-        : { width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: audioConstraint(opts.micId),
+      video: videoConstraint(opts.cameraId),
     });
   } catch {
     return placeholderStream("Camera", 220);
+  }
+}
+
+/** Guest join preview: no placeholder canvas, so a missing camera or mic is a real miss. */
+export async function openPreviewMedia(opts: { cameraId?: string; micId?: string }): Promise<{
+  stream: MediaStream;
+  camera: boolean;
+  mic: boolean;
+}> {
+  const audio = audioConstraint(opts.micId);
+  const video = videoConstraint(opts.cameraId);
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio, video });
+    return {
+      stream,
+      camera: stream.getVideoTracks().length > 0,
+      mic: stream.getAudioTracks().length > 0,
+    };
+  } catch {
+    let cameraStream: MediaStream | undefined;
+    let micStream: MediaStream | undefined;
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+    } catch {
+      cameraStream = undefined;
+    }
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
+    } catch {
+      micStream = undefined;
+    }
+    return {
+      stream: new MediaStream([
+        ...(cameraStream?.getVideoTracks() ?? []),
+        ...(micStream?.getAudioTracks() ?? []),
+      ]),
+      camera: Boolean(cameraStream?.getVideoTracks().length),
+      mic: Boolean(micStream?.getAudioTracks().length),
+    };
   }
 }
 

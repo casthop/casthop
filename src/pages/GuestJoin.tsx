@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Aperture, AudioLines, Check, Mic, MicOff, Video, VideoOff } from "lucide-react";
+import { AlertCircle, Aperture, AudioLines, Check, Circle, Mic, MicOff, Video, VideoOff } from "lucide-react";
 import { Logo } from "../components/Logo";
 import { LanguageSwitcher, useI18n, type MessageKey } from "../i18n";
 import { acceptCohostInvite, getHealth, getStudio, mintToken } from "../lib/api";
@@ -9,8 +9,9 @@ import { startCameraBlur, type CameraBlurHandle } from "../lib/camera-blur";
 import { copyDenoisePref, loadDenoisePref, saveDenoisePrefPair } from "../lib/denoise-prefs";
 import { attachWorkletMeter } from "../lib/effects";
 import { fxBackendForDenoise } from "../lib/fx";
-import { listDevices, openUserMedia, type DeviceSet } from "../lib/media";
+import { listDevices, openPreviewMedia, type DeviceSet } from "../lib/media";
 import { saveSession } from "../lib/session";
+import { isVirtualAudioDevice } from "../lib/virtual-audio";
 import { LocalPreview } from "../components/VideoTile";
 
 function InvitedLabel({ template, title }: { template: string; title: string }) {
@@ -26,6 +27,7 @@ function InvitedLabel({ template, title }: { template: string; title: string }) 
 }
 
 type NetStatus = "checking" | "good" | "down" | "unreachable";
+type CheckKind = "ok" | "wait" | "bad";
 
 const NET_KEY: Record<NetStatus, MessageKey> = {
   checking: "guestNetChecking",
@@ -33,6 +35,32 @@ const NET_KEY: Record<NetStatus, MessageKey> = {
   down: "guestNetDown",
   unreachable: "guestNetUnreachable",
 };
+
+const MIC_HEARD_LEVEL = 0.06;
+const MIC_HEARD_VAD = 0.5;
+
+function CheckRow({
+  kind,
+  label,
+  value,
+  hint,
+}: {
+  kind: CheckKind;
+  label: string;
+  value: string;
+  hint?: string;
+}) {
+  const Icon = kind === "ok" ? Check : kind === "bad" ? AlertCircle : Circle;
+  const mark = kind === "ok" ? "markok" : kind === "bad" ? "markbad" : "markwait";
+  return (
+    <div className="check">
+      <Icon className={mark} size={18} aria-hidden="true" />
+      <span>{label}</span>
+      <span className="val">{value}</span>
+      {hint ? <p className="check-hint">{hint}</p> : null}
+    </div>
+  );
+}
 
 export function GuestJoin() {
   const { id = "" } = useParams();
@@ -51,8 +79,9 @@ export function GuestJoin() {
   const [blurOn, setBlurOn] = useState(false);
   const [denoiseOn, setDenoiseOn] = useState(true);
   const [level, setLevel] = useState(0);
-  const [camOk, setCamOk] = useState(false);
-  const [micOk, setMicOk] = useState(false);
+  const [camOk, setCamOk] = useState<boolean | null>(null);
+  const [micOk, setMicOk] = useState<boolean | null>(null);
+  const [micHeard, setMicHeard] = useState(false);
   const [net, setNet] = useState<NetStatus>("checking");
   const [resLabel, setResLabel] = useState("—");
   const [busy, setBusy] = useState(false);
@@ -92,8 +121,11 @@ export function GuestJoin() {
     let cancelled = false;
     let blurHandle: CameraBlurHandle | null = null;
     let media: MediaStream | null = null;
+    setMicHeard(false);
+    setLevel(0);
     (async () => {
-      media = await openUserMedia({ cameraId: cameraId || undefined, micId: micId || undefined });
+      const opened = await openPreviewMedia({ cameraId: cameraId || undefined, micId: micId || undefined });
+      media = opened.stream;
       if (cancelled) {
         media.getTracks().forEach((track) => track.stop());
         return;
@@ -119,16 +151,19 @@ export function GuestJoin() {
       }
       setStream(preview);
       const settings = videoTrack?.getSettings();
-      setCamOk(Boolean(videoTrack));
-      setResLabel(settings?.height ? `${settings.height}p` : "720p");
-      const audio = media.getAudioTracks()[0];
-      setMicOk(Boolean(audio));
+      setCamOk(opened.camera);
+      setResLabel(settings?.height ? `${settings.height}p` : opened.camera ? "720p" : "—");
+      setMicOk(opened.mic);
       const meter = await attachWorkletMeter(media, fxBackendForDenoise(denoiseOn));
       if (cancelled) {
         meter.stop();
         return;
       }
-      const timer = window.setInterval(() => setLevel(meter.getLevel()), 80);
+      const timer = window.setInterval(() => {
+        const next = meter.getLevel();
+        setLevel(next);
+        if (next > MIC_HEARD_LEVEL || meter.getVad() > MIC_HEARD_VAD) setMicHeard(true);
+      }, 80);
       stopMeter = () => {
         meter.stop();
         window.clearInterval(timer);
@@ -157,6 +192,36 @@ export function GuestJoin() {
   }, [camOn, micOn, stream]);
 
   const bars = useMemo(() => Math.max(1, Math.round(level * 5)), [level]);
+  const micLabel =
+    devices.mics.find((d) => d.deviceId === micId)?.label || stream?.getAudioTracks()[0]?.label || "";
+  const virtualMic = isVirtualAudioDevice(micLabel);
+
+  const camCheck: { kind: CheckKind; value: string } =
+    camOk === null
+      ? { kind: "wait", value: t("guestNetChecking") }
+      : camOk
+        ? { kind: "ok", value: resLabel }
+        : { kind: "bad", value: t("guestNoCamera") };
+
+  let micCheck: { kind: CheckKind; value: string; hint?: string };
+  if (micOk === null) {
+    micCheck = { kind: "wait", value: t("guestTestSound") };
+  } else if (!micOk) {
+    micCheck = { kind: "bad", value: t("guestNoMic") };
+  } else if (virtualMic) {
+    micCheck = { kind: "bad", value: t("guestMicVirtual"), hint: t("guestMicVirtualHint") };
+  } else if (!micHeard) {
+    micCheck = { kind: "wait", value: t("guestTestSound") };
+  } else {
+    micCheck = { kind: "ok", value: t("guestMicHeard") };
+  }
+
+  const netCheck: { kind: CheckKind; value: string } =
+    net === "checking"
+      ? { kind: "wait", value: t("guestNetChecking") }
+      : net === "good"
+        ? { kind: "ok", value: t("guestNetGood") }
+        : { kind: "bad", value: t(NET_KEY[net]) };
 
   async function onAcceptCohost() {
     setBusy(true);
@@ -298,22 +363,15 @@ export function GuestJoin() {
             {t("guestYourName")}
             <input value={nameValue} onChange={(e) => setName(e.target.value)} maxLength={40} />
           </label>
-          <div className="checks">
-            <div className="check">
-              <Check className="markok" size={18} />
-              <span>{t("guestCamWorking")}</span>
-              <span className="val">{camOk ? resLabel : t("guestNoCamera")}</span>
-            </div>
-            <div className="check">
-              <Check className="markok" size={18} />
-              <span>{t("guestMicPickingUp")}</span>
-              <span className="val">{micOk ? t("guestTestSound") : t("guestNoMic")}</span>
-            </div>
-            <div className="check">
-              <Check className="markok" size={18} />
-              <span>{t("guestConnection")}</span>
-              <span className="val">{t(NET_KEY[net])}</span>
-            </div>
+          <div className="checks" aria-live="polite">
+            <CheckRow kind={camCheck.kind} label={t("guestCamWorking")} value={camCheck.value} />
+            <CheckRow
+              kind={micCheck.kind}
+              label={t("guestMicPickingUp")}
+              value={micCheck.value}
+              hint={micCheck.hint}
+            />
+            <CheckRow kind={netCheck.kind} label={t("guestConnection")} value={netCheck.value} />
           </div>
           <button className="btn primary wide" type="submit" disabled={busy}>
             {busy ? t("guestJoining") : t("guestJoinBackstage")}

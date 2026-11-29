@@ -635,6 +635,38 @@ export function parseParticipantIdentities(raw: unknown): string[] {
   return out;
 }
 
+export type RoomTrack = { identity: string; sid: string; name: string };
+
+export function parseRoomTracks(raw: unknown): RoomTrack[] {
+  const obj = asRecord(raw);
+  const rows = obj ? list(obj, "participants", "Participants") : [];
+  const out: RoomTrack[] = [];
+  for (const row of rows) {
+    const rec = asRecord(row);
+    if (!rec) continue;
+    const identity = str(rec, "identity", "Identity");
+    if (!identity) continue;
+    for (const item of list(rec, "tracks", "Tracks")) {
+      const track = asRecord(item);
+      if (!track) continue;
+      const sid = str(track, "sid", "Sid");
+      if (!sid) continue;
+      out.push({ identity, sid, name: str(track, "name", "Name") });
+    }
+  }
+  return out;
+}
+
+export function webhookPublishedTrack(raw: unknown): RoomTrack | null {
+  const obj = asRecord(raw);
+  const track = obj ? asRecord(obj.track) ?? asRecord(obj.Track) : null;
+  const identity = webhookParticipantIdentity(raw);
+  if (!track || !identity) return null;
+  const sid = str(track, "sid", "Sid");
+  if (!sid) return null;
+  return { identity, sid, name: str(track, "name", "Name") };
+}
+
 export function studioHasPeople(identities: string[]): boolean {
   return identities.some((id) => !isComposerIdentity(id));
 }

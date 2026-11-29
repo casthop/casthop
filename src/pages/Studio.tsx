@@ -69,6 +69,7 @@ import {
   muteTracks,
   restoreTracks,
   shouldHearTalkback,
+  talkbackSubscribePermissions,
 } from "../lib/talkback";
 import { CAPTION_SHOW_MS } from "../../worker/captions";
 import { seg } from "../lib/path-segment";
@@ -98,6 +99,19 @@ function formatLive(ms: number): string {
   const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
   const ss = String(s % 60).padStart(2, "0");
   return `${hh}:${mm}:${ss}`;
+}
+
+function applyTalkbackSubscribePermissions(lk: Room, listener: string | null): void {
+  if (!listener) {
+    lk.localParticipant.setTrackSubscriptionPermissions(true);
+    return;
+  }
+  const programSids = [...lk.localParticipant.trackPublications.values()]
+    .filter((pub) => pub.trackSid && !isTalkbackName(pub.trackName))
+    .map((pub) => pub.trackSid);
+  const others = [...lk.remoteParticipants.values()].map((p) => p.identity);
+  const next = talkbackSubscribePermissions(listener, others, programSids);
+  lk.localParticipant.setTrackSubscriptionPermissions(next.allParticipantsAllowed, next.permissions);
 }
 
 function LayoutIcon({ id }: { id: LayoutId }) {
@@ -730,6 +744,22 @@ export function Studio() {
   }, [room, studio?.talkback?.from, studio?.talkback?.to]);
 
   useEffect(() => {
+    if (!room || !isHost) return;
+    const apply = () => applyTalkbackSubscribePermissions(room, talkbackTarget);
+    apply();
+    room.on(RoomEvent.ParticipantConnected, apply);
+    room.on(RoomEvent.ParticipantDisconnected, apply);
+    room.on(RoomEvent.LocalTrackPublished, apply);
+    room.on(RoomEvent.LocalTrackUnpublished, apply);
+    return () => {
+      room.off(RoomEvent.ParticipantConnected, apply);
+      room.off(RoomEvent.ParticipantDisconnected, apply);
+      room.off(RoomEvent.LocalTrackPublished, apply);
+      room.off(RoomEvent.LocalTrackUnpublished, apply);
+    };
+  }, [room, isHost, talkbackTarget]);
+
+  useEffect(() => {
     return () => {
       talkbackGenRef.current += 1;
       const media = talkbackMediaRef.current;
@@ -1273,6 +1303,7 @@ export function Studio() {
     if (!media) return;
     const lk = room;
     if (lk) {
+      applyTalkbackSubscribePermissions(lk, null);
       for (const pub of lk.localParticipant.audioTrackPublications.values()) {
         if (pub.trackName === TALKBACK_TRACK_NAME && pub.track) {
           try {
@@ -1320,11 +1351,13 @@ export function Studio() {
         lk.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack ?? null;
       const muted = muteTracks([originalAudioRef.current, published]);
       talkbackMediaRef.current = { clone, extra, muted };
+      applyTalkbackSubscribePermissions(lk, identity);
       await lk.localParticipant.publishTrack(clone, {
         name: TALKBACK_TRACK_NAME,
         source: Track.Source.Unknown,
         dtx: true,
       });
+      applyTalkbackSubscribePermissions(lk, identity);
     } catch (err) {
       if (gen !== talkbackGenRef.current) return;
       await stopTalkbackMedia();

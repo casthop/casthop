@@ -1,7 +1,6 @@
-import { isHostIdentity } from "../../worker/security";
+import { isHostIdentity, TALKBACK_TRACK_NAME } from "../../worker/security";
 
-/** LiveKit track name. The compositor, clips, ISO, and 9:16 mix skip this. */
-export const TALKBACK_TRACK_NAME = "talkback";
+export { TALKBACK_TRACK_NAME };
 
 export type TalkbackSession = { from: string; to: string };
 
@@ -58,4 +57,24 @@ export function muteTracks<T extends EnabledTrack>(tracks: Array<T | null | unde
 
 export function restoreTracks<T extends EnabledTrack>(saved: Array<{ track: T; enabled: boolean }>): void {
   for (const row of saved) row.track.enabled = row.enabled;
+}
+
+/** SFU whitelist: only `listener` may subscribe to talkback; everyone else keeps program tracks. */
+export function talkbackSubscribePermissions(
+  listener: string,
+  others: readonly string[],
+  programTrackSids: readonly string[],
+): {
+  allParticipantsAllowed: boolean;
+  permissions: Array<{ participantIdentity: string; allowAll: boolean; allowedTrackSids?: string[] }>;
+} {
+  const program = [...programTrackSids];
+  const permissions: Array<{ participantIdentity: string; allowAll: boolean; allowedTrackSids?: string[] }> = [
+    { participantIdentity: listener, allowAll: true },
+  ];
+  for (const identity of others) {
+    if (!identity || identity === listener) continue;
+    permissions.push({ participantIdentity: identity, allowAll: false, allowedTrackSids: program });
+  }
+  return { allParticipantsAllowed: false, permissions };
 }

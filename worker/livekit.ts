@@ -1,7 +1,22 @@
 import type { Env, LayoutId } from "./types";
 import { layoutToEgress } from "./types";
-import { publicError, START_EGRESS_TIMEOUT_MS } from "./egress";
-import { bytesToB64Url, hmacSha256B64Url, randomId, sha256hex, timingSafeEqual } from "./security";
+import {
+  isComposerIdentity,
+  parseParticipantIdentities,
+  parseRoomTracks,
+  publicError,
+  START_EGRESS_TIMEOUT_MS,
+  type RoomTrack,
+} from "./egress";
+import {
+  bytesToB64Url,
+  hmacSha256B64Url,
+  isHostIdentity,
+  randomId,
+  sha256hex,
+  TALKBACK_TRACK_NAME,
+  timingSafeEqual,
+} from "./security";
 
 /** JWT mint/verify only needs the LiveKit API pair. */
 export type LivekitKeys = Pick<Env, "LIVEKIT_API_KEY" | "LIVEKIT_API_SECRET">;
@@ -22,8 +37,12 @@ type VideoGrant = {
   canPublish?: boolean;
   canSubscribe?: boolean;
   canPublishData?: boolean;
+  canPublishSources?: number[];
   canUpdateOwnMetadata?: boolean;
 };
+
+/** CAMERA / MICROPHONE / SCREEN_SHARE / SCREEN_SHARE_AUDIO. Guests cannot publish UNKNOWN (talkback). */
+export const GUEST_PUBLISH_SOURCES = [1, 2, 3, 4] as const;
 
 /** Host/co-host LiveKit JWTs. Short so a kick cannot be undone with a leftover token. */
 export const HOST_TOKEN_TTL_SEC = 10 * 60;
@@ -78,6 +97,7 @@ export async function mintParticipantToken(opts: {
       canPublishData: opts.canPublishData ?? opts.canPublish,
       canUpdateOwnMetadata: false,
       roomAdmin: !!opts.roomAdmin,
+      ...(opts.canPublish && !opts.roomAdmin ? { canPublishSources: [...GUEST_PUBLISH_SOURCES] } : {}),
     },
     opts.ttlSec ?? GUEST_TOKEN_TTL_SEC,
   );
@@ -155,10 +175,70 @@ export async function updateParticipantPublish(env: Env, room: string, identity:
         can_publish: canPublish,
         can_publish_data: false,
         can_update_metadata: false,
+        ...(canPublish ? { can_publish_sources: [...GUEST_PUBLISH_SOURCES] } : {}),
       },
     },
     room,
   );
+}
+
+export async function mutePublishedTrack(env: Env, room: string, identity: string, trackSid: string, muted = true): Promise<void> {
+  await twirp(
+    env,
+    "/twirp/livekit.RoomService/MutePublishedTrack",
+    { room, identity, track_sid: trackSid, muted },
+    room,
+  );
+}
+
+export async function updateSubscriptions(
+  env: Env,
+  room: string,
+  identity: string,
+  trackSids: string[],
+  subscribe: boolean,
+): Promise<void> {
+  if (!trackSids.length) return;
+  await twirp(
+    env,
+    "/twirp/livekit.RoomService/UpdateSubscriptions",
+    { room, identity, track_sids: trackSids, subscribe },
+    room,
+  );
+}
+
+async function ignoreMissing(task: Promise<void>): Promise<void> {
+  try {
+    await task;
+  } catch (err) {
+    if (!isParticipantMissingError(err)) throw err;
+  }
+}
+
+/** Only `talkback.to` may subscribe to a host talkback track. Mute and drop a guest-published one. */
+export async function enforceTalkbackTracks(
+  env: Env,
+  room: string,
+  talkback: { from: string; to: string } | null,
+  extra?: RoomTrack | null,
+): Promise<void> {
+  const listed = await listRoomParticipantsRaw(env, room);
+  const identities = parseParticipantIdentities(listed);
+  const tracks = parseRoomTracks(listed);
+  if (extra?.sid && !tracks.some((row) => row.sid === extra.sid)) tracks.push(extra);
+
+  const talkbackTracks = tracks.filter((row) => row.name === TALKBACK_TRACK_NAME);
+  for (const track of talkbackTracks) {
+    const hostTrack = isHostIdentity(track.identity);
+    if (!hostTrack) {
+      await ignoreMissing(mutePublishedTrack(env, room, track.identity, track.sid, true));
+    }
+    const listener = hostTrack && talkback && talkback.from === track.identity ? talkback.to : "";
+    for (const identity of identities) {
+      if (identity === track.identity || isComposerIdentity(identity)) continue;
+      await ignoreMissing(updateSubscriptions(env, room, identity, [track.sid], identity === listener));
+    }
+  }
 }
 
 export function isParticipantMissingError(err: unknown): boolean {

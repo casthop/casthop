@@ -300,6 +300,12 @@ export function Studio() {
   }, []);
 
   useEffect(() => {
+    talkbackGenRef.current += 1;
+    talkbackTargetRef.current = null;
+    setTalkbackTarget(null);
+  }, [id]);
+
+  useEffect(() => {
     if (shot) return;
     const saved = loadSession(id);
     setBlurOn(loadBlurPref(saved?.cameraId ?? ""));
@@ -745,6 +751,10 @@ export function Studio() {
 
   useEffect(() => {
     if (!room || !isHost) return;
+    if (!talkbackTarget) {
+      applyTalkbackSubscribePermissions(room, null);
+      return;
+    }
     const apply = () => applyTalkbackSubscribePermissions(room, talkbackTarget);
     apply();
     room.on(RoomEvent.ParticipantConnected, apply);

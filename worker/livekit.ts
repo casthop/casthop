@@ -37,7 +37,6 @@ type VideoGrant = {
   canPublish?: boolean;
   canSubscribe?: boolean;
   canPublishData?: boolean;
-  canPublishSources?: number[];
   canUpdateOwnMetadata?: boolean;
 };
 
@@ -97,7 +96,6 @@ export async function mintParticipantToken(opts: {
       canPublishData: opts.canPublishData ?? opts.canPublish,
       canUpdateOwnMetadata: false,
       roomAdmin: !!opts.roomAdmin,
-      ...(opts.canPublish && !opts.roomAdmin ? { canPublishSources: [...GUEST_PUBLISH_SOURCES] } : {}),
     },
     opts.ttlSec ?? GUEST_TOKEN_TTL_SEC,
   );

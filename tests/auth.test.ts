@@ -1137,7 +1137,7 @@ test("H1: guests cannot pick identity, impersonate host, or steal another guest"
     ),
   );
   assert.equal(onStage.canPublish, true);
-  assert.deepEqual(jwtPayload(onStage.token).video.canPublishSources, [1, 2, 3, 4]);
+  assert.equal(jwtPayload(onStage.token).video.canPublishSources, undefined);
 });
 
 test("staging a guest who is not in LiveKit yet still records onStage", async () => {

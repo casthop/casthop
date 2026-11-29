@@ -30,6 +30,13 @@ async function openGuest(joinUrl: string): Promise<Page> {
   return guest;
 }
 
+async function expectPreflight(guest: Page): Promise<void> {
+  await guest.getByText("Camera working").waitFor();
+  await guest.getByText("Microphone picking up audio").waitFor();
+  await guest.getByText("Connection check").waitFor();
+  await guest.getByRole("button", { name: "Join backstage" }).waitFor();
+}
+
 async function inviteUrl(screen: Screen): Promise<string> {
   await expect(screen.getByRole("button", "Settings")).toBeVisible();
   await screen.getByRole("button", "Invite guest").click();
@@ -45,6 +52,7 @@ describe("guest invite and stage", { session: "host" }, () => {
     const joinUrl = await inviteUrl(screen);
 
     const guest = await openGuest(joinUrl);
+    await expectPreflight(guest);
     await guest.getByLabel("Your name").fill("Ada");
     await guest.getByRole("button", { name: "Join backstage" }).click();
     await guest.getByText("Backstage — waiting for the host").waitFor({ timeout: 60_000 });

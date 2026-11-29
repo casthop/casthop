@@ -1598,9 +1598,25 @@ a {
   color: var(--ok);
 }
 
+.check .markbad {
+  color: var(--danger);
+}
+
+.check .markwait {
+  color: #c5c8d0;
+}
+
 .check .val {
   color: #6b717c;
   font-size: 13px;
+}
+
+.check-hint {
+  grid-column: 2 / -1;
+  margin: 0;
+  font-size: 13px;
+  color: #5c616b;
+  font-weight: 450;
 }
 
 .footnote {

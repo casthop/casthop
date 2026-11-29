@@ -32,6 +32,7 @@ Working browser live studio (v0). Control plane is a Cloudflare Worker with Dura
 
 ### Fixed
 
+- Saved live captions start at 00:00 when the recording starts, not from a cue that arrived while the studio was still Starting.
 - Settings hides live caption controls when the on-device runtime and model are not installed (empty `public/captions/` and no `VITE_CAPTION_*` URLs).
 - The studio list and sign-in look up memberships by account and invites by email through new indexes instead of reading every row in the deployment.
 - Clips are always cut from the 16:9 program. A 9:16 destination no longer writes the clip buffer, so clips stop coming out 720x1280.

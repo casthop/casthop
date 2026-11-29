@@ -155,7 +155,7 @@ export type StudioState = {
   pinnedChat?: PinnedChat | null;
   captions: CaptionSettings;
   captionLine?: CaptionLine | null;
-  /** Epoch ms of 00:00 in the VTT. Set by the first caption write of a live. */
+  /** Epoch ms of 00:00 in the VTT. Copied from liveStartedAt on the first caption write. */
   captionBase?: number | null;
   /** Caption storage chunks written this live, and the cues in them. */
   captionChunks?: number;

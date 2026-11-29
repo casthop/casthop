@@ -53,6 +53,7 @@ async function studio(live = true) {
   await call(t.room, "create", { id: "s1", title: "t", hostKeyHash: await sha256hex(HOST_KEY) }, "PUT");
   const raw = () => t.store.get("state") as StudioState;
   raw().wantLive = live;
+  raw().liveStartedAt = live ? 1_000 : null;
   const publicState = async () => (await (await t.room.fetch(new Request("https://do.test/"))).json()) as PublicStudio;
   return { ...t, raw, publicState };
 }
@@ -127,14 +128,35 @@ test("captions are dropped when the studio is not live or captions are turned of
   assert.equal(puts.length, 0);
 });
 
-test("the VTT file is host only and counts from the first caption write", async () => {
+test("captions before liveStartedAt are ignored so the VTT matches the recording", async () => {
+  const { room, puts, raw } = await studio(false);
+  await call(room, "captions-pref", { hostKey: HOST_KEY, on: true });
+  raw().wantLive = true;
+  puts.length = 0;
+
+  const early = await call(room, "caption", { hostKey: HOST_KEY, text: "too soon", durationMs: 500 });
+  assert.deepEqual(await early.json(), { ok: true, accepted: false });
+  room["bufferCaption"](cue(0));
+  await room["flushCaptions"]();
+  assert.equal(puts.length, 0);
+  assert.equal(raw().captionCues ?? 0, 0);
+
+  raw().liveStartedAt = 1000;
+  const ok = await call(room, "caption", { hostKey: HOST_KEY, text: "hello", durationMs: 1500, ageMs: 0 });
+  assert.deepEqual(await ok.json(), { ok: true, accepted: true });
+  await room["flushCaptions"]();
+  assert.equal(raw().captionCues, 1);
+  assert.equal(raw().captionBase, 1000);
+});
+
+test("the VTT file is host only and counts from live start", async () => {
   const { room, raw } = await studio();
   await call(room, "captions-pref", { hostKey: HOST_KEY, on: true });
   assert.equal((await call(room, "captions-get", { hostKey: HOST_KEY })).status, 404);
 
-  raw().liveStartedAt = 1000;
   room["bufferCaption"](cue(1));
   await room["flushCaptions"]();
+  assert.equal(raw().captionBase, 1000);
 
   assert.equal((await call(room, "captions-get", {})).status, 403);
   const res = await call(room, "captions-get", { hostKey: HOST_KEY });

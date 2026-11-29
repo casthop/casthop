@@ -1056,7 +1056,8 @@ export class StudioDurableObject {
     if (!person) return json({ error: "caption auth required" }, 403);
     const me = state.participants.find((p) => p.identity === person.identity);
     if (!isHost && !me?.onStage) return json({ error: "not on stage" }, 403);
-    if (!state.captions.on || !state.wantLive) return json({ ok: true, accepted: false });
+    // VTT 00:00 is the recording start; cues before that would shift the file.
+    if (!state.captions.on || !state.wantLive || !state.liveStartedAt) return json({ ok: true, accepted: false });
     if (!allowHit(this.captionHits, person.identity, CAPTION_RATE_MAX, CAPTION_WINDOW_MS)) {
       return json({ error: "slow down" }, 429);
     }
@@ -1082,7 +1083,7 @@ export class StudioDurableObject {
     if (!cues.length) return Promise.resolve();
     return this.serialize(async () => {
       const state = await this.getState();
-      if (!state?.captions.on) return;
+      if (!state?.captions.on || !state.liveStartedAt) return;
       const chunks = chunkCues(cues);
       let n = state.captionChunks ?? 0;
       if (n + chunks.length > CAPTION_CHUNKS_MAX) return;
@@ -1092,7 +1093,7 @@ export class StudioDurableObject {
       const last = cues[cues.length - 1];
       state.captionChunks = n;
       state.captionCues = (state.captionCues ?? 0) + cues.length;
-      state.captionBase ??= state.liveStartedAt ?? Math.min(...cues.map((c) => c.start));
+      state.captionBase ??= state.liveStartedAt;
       if (last) state.captionLine = { name: last.name, text: last.text, at: last.end };
       await this.putState(state);
     }).catch((err) => console.warn("caption write", err));
@@ -1113,7 +1114,7 @@ export class StudioDurableObject {
   private async captionFile(state: StudioState): Promise<Response> {
     const cues = await this.readCaptions(state);
     if (!cues.length) return json({ error: "no captions" }, 404);
-    const base = state.captionBase ?? Math.min(...cues.map((c) => c.start));
+    const base = state.liveStartedAt ?? state.captionBase ?? Math.min(...cues.map((c) => c.start));
     return new Response(writeVtt(cues, base), {
       headers: {
         "Content-Type": "text/vtt; charset=utf-8",

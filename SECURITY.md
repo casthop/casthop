@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-This repository has no tagged releases yet. Security fixes land on `main`. Self-hosters should track `main` (or a commit they have reviewed) rather than an unnamed snapshot.
+The current release is 0.2.0. Security fixes land on `main` and in tagged releases. Self-hosters should track `main` or a tagged release they have reviewed.
 
 ## Reporting a vulnerability
 

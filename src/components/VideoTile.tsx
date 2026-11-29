@@ -52,7 +52,13 @@ export function TalkbackHoldButton({
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
+        // Real pointers keep capture so release still fires if the cursor leaves the button.
+        // Synthesized pointerdown (tests, some AT) has no active pointer id.
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* no capture; pointerup / keyup still end talkback */
+        }
         onHold();
       }}
       onPointerUp={onRelease}

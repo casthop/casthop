@@ -81,12 +81,13 @@ describe("guest invite and stage", { session: "host" }, () => {
     const talk = hostPage().getByRole("button", { name: "Hold to talk to Ada (T)" });
     await talk.waitFor({ timeout: 15_000 });
     await expect(screen.getByRole("button", "Hold to talk to Ada (T)")).toBeVisible();
-    await talk.dispatchEvent("pointerdown", { button: 0 });
+    await talk.hover();
+    await hostPage().mouse.down();
     await guest.getByText("Producer is talking").waitFor({ timeout: 15_000 });
     if ((await guest.getByRole("button", { name: "Hold to talk to Ada (T)" }).count()) > 0) {
       throw new Error("guest can start talkback");
     }
-    await talk.dispatchEvent("pointerup", { button: 0 });
+    await hostPage().mouse.up();
     await guest.getByText("Producer is talking").waitFor({ state: "hidden", timeout: 15_000 });
   });
 

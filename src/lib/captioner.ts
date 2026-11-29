@@ -3,6 +3,7 @@
  * captions are on: the worker, the model and the audio graph all start here.
  */
 import workletUrl from "../worklets/caption-capture.js?url";
+import { captionAssets, type CaptionAssets } from "./caption-assets";
 import type { CaptionWorkerIn, CaptionWorkerOut } from "./caption-messages";
 
 export type CaptionSegment = { text: string; durationMs: number; ageMs: number };
@@ -14,24 +15,8 @@ export type CaptionerHandlers = {
 };
 
 export type Captioner = { stop: () => void };
-
-// Files are same-origin unless the deployer points these at their own host. See the docs.
-export type CaptionAssets = { runtimeUrl: string; runtimeBase: string; modelBase: string; model: string };
-
-function baseUrl(): string {
-  const base = import.meta.env.BASE_URL || "/";
-  return new URL(base.endsWith("/") ? base : `${base}/`, document.baseURI).toString();
-}
-
-export function captionAssets(): CaptionAssets {
-  const root = `${baseUrl()}captions/`;
-  return {
-    runtimeUrl: import.meta.env.VITE_CAPTION_RUNTIME_URL || `${root}transformers.min.js`,
-    runtimeBase: import.meta.env.VITE_CAPTION_RUNTIME_BASE || root,
-    modelBase: import.meta.env.VITE_CAPTION_MODEL_BASE || `${root}models/`,
-    model: import.meta.env.VITE_CAPTION_MODEL || "whisper-tiny.en",
-  };
-}
+export type { CaptionAssets };
+export { captionAssets };
 
 export function captionsSupported(): boolean {
   return (

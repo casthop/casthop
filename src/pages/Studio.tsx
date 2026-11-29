@@ -41,6 +41,7 @@ import {
 import { loadClipSeconds, saveClipSeconds, type ClipSeconds } from "../lib/clip-seconds";
 import { loadBlurPref, saveBlurPrefPair } from "../lib/blur-prefs";
 import { startCameraBlur, type CameraBlurHandle } from "../lib/camera-blur";
+import { captionsReady } from "../lib/caption-assets";
 import { loadDenoisePref, saveDenoisePrefPair } from "../lib/denoise-prefs";
 import { processWithPipeline, type PipelineHandle } from "../lib/effects";
 import { fxBackendForDenoise } from "../lib/fx";
@@ -315,7 +316,7 @@ export function Studio() {
 
   // Off by default. Nothing below loads until the host turns captions on.
   useEffect(() => {
-    if (shot || !captionsOn || !isoOnStage || !room) return;
+    if (shot || !captionsOn || !isoOnStage || !room || !captionsReady()) return;
     let cancelled = false;
     let retry = 0;
     let captioner: { stop: () => void } | null = null;
@@ -2056,33 +2057,37 @@ function SettingsPanel({
       <button className="btn primary" type="button" onClick={() => void onTitle(title)}>
         {t("save")}
       </button>
-      <div className="dest">
-        <div className="t">
-          <b>{t("captions")}</b>
-          <small>{t("captionsLead")}</small>
-        </div>
-        <button
-          type="button"
-          className={`sw${studio.captions.on ? " on" : ""}`}
-          aria-pressed={studio.captions.on}
-          aria-label={studio.captions.on ? t("captionsOff") : t("captionsOn")}
-          onClick={() => void onCaptions({ on: !studio.captions.on })}
-        />
-      </div>
-      {studio.captions.on ? (
-        <div className="dest">
-          <div className="t">
-            <b>{t("captionsBurn")}</b>
-            <small>{t("captionsBurnLead")}</small>
+      {captionsReady() ? (
+        <>
+          <div className="dest">
+            <div className="t">
+              <b>{t("captions")}</b>
+              <small>{t("captionsLead")}</small>
+            </div>
+            <button
+              type="button"
+              className={`sw${studio.captions.on ? " on" : ""}`}
+              aria-pressed={studio.captions.on}
+              aria-label={studio.captions.on ? t("captionsOff") : t("captionsOn")}
+              onClick={() => void onCaptions({ on: !studio.captions.on })}
+            />
           </div>
-          <button
-            type="button"
-            className={`sw${studio.captions.burn ? " on" : ""}`}
-            aria-pressed={studio.captions.burn}
-            aria-label={studio.captions.burn ? t("captionsBurnOff") : t("captionsBurnOn")}
-            onClick={() => void onCaptions({ burn: !studio.captions.burn })}
-          />
-        </div>
+          {studio.captions.on ? (
+            <div className="dest">
+              <div className="t">
+                <b>{t("captionsBurn")}</b>
+                <small>{t("captionsBurnLead")}</small>
+              </div>
+              <button
+                type="button"
+                className={`sw${studio.captions.burn ? " on" : ""}`}
+                aria-pressed={studio.captions.burn}
+                aria-label={studio.captions.burn ? t("captionsBurnOff") : t("captionsBurnOn")}
+                onClick={() => void onCaptions({ burn: !studio.captions.burn })}
+              />
+            </div>
+          ) : null}
+        </>
       ) : null}
       {canInvite ? (
         <form className="cohost-form" onSubmit={onInvite}>

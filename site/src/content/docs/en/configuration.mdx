@@ -131,7 +131,7 @@ To host them somewhere else, set these at build time (the host needs CORS):
 | `VITE_CAPTION_MODEL_BASE` | Folder that holds the model directory. | `/captions/models/` |
 | `VITE_CAPTION_MODEL` | Model directory name. | `whisper-tiny.en` |
 
-If the files are missing or the device cannot run the model (no Worker, AudioWorklet or WebAssembly), that person sees a short message and the studio keeps working. A WebGPU browser is faster; others use WASM.
+If those files are missing and no `VITE_CAPTION_*` URLs are set, Settings hides the caption controls. If the device cannot run the model (no Worker, AudioWorklet or WebAssembly), that person sees a short message and the studio keeps working. A WebGPU browser is faster; others use WASM.
 
 With **Show on stream** on, the latest line is drawn on the program. With it off, captions stay out of the video. Either way the lines are saved, and the host downloads `captions.vtt` from the Recordings panel after the show.
 

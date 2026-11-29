@@ -8,6 +8,9 @@ interface ImportMetaEnv {
   readonly VITE_CAPTION_MODEL?: string;
 }
 
+/** True when public/captions has the runtime and model at build time. */
+declare const __CASTHOP_CAPTION_FILES__: boolean | undefined;
+
 interface Window {
   __BENCH__?: unknown;
   __PERF__?: unknown;

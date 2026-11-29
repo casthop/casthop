@@ -12,6 +12,7 @@ import {
   writeVtt,
 } from "../worker/captions.ts";
 import type { CaptionCue } from "../worker/types.ts";
+import { captionsReady } from "../src/lib/caption-assets.ts";
 import { CaptionTracker } from "../src/lib/caption-overlay.ts";
 import { SpeechSegmenter } from "../src/lib/speech-segmenter.ts";
 
@@ -19,6 +20,15 @@ const cue = (start: number, end: number, text: string, name = "Ana"): CaptionCue
 
 test("captions are off by default", () => {
   assert.deepEqual(defaultCaptions(), { on: false, burn: false });
+});
+
+test("caption settings stay hidden without packaged files or VITE_CAPTION_* URLs", () => {
+  assert.equal(captionsReady({}, false), false);
+  assert.equal(captionsReady({}, true), true);
+  assert.equal(captionsReady({ VITE_CAPTION_RUNTIME_URL: "https://cdn.example/transformers.min.js" }, false), true);
+  assert.equal(captionsReady({ VITE_CAPTION_RUNTIME_BASE: "https://cdn.example/" }, false), true);
+  assert.equal(captionsReady({ VITE_CAPTION_MODEL_BASE: "https://cdn.example/models/" }, false), true);
+  assert.equal(captionsReady({ VITE_CAPTION_MODEL: "whisper-tiny.en" }, false), true);
 });
 
 test("settings parse keeps the other flag and rejects non-booleans", () => {

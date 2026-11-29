@@ -4,6 +4,10 @@ User-facing changes, grouped by tagged release.
 
 ## [Unreleased]
 
+### Added
+
+- Live captions (English, off by default). Each speaker's speech is transcribed in their own browser by a small on-device model (Web Worker, loaded only when captions are on; model files self-hosted, no audio leaves the device). Text is batched into the studio, can be drawn on the program or kept off the stream, and is saved as `captions.vtt` in the Recordings panel. Devices that cannot run it show a short message. Settings shows the caption controls only when the model files are installed (in `public/captions/` or at `VITE_CAPTION_*` URLs). Saved captions are timed from the start of the recording.
+
 ## [0.2.0] - 2026-11-29
 
 Security fixes and bug fixes since 0.1.0.

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, normalizePath } from "vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
@@ -10,6 +11,11 @@ function copyMediapipeWasm() {
 }
 
 copyMediapipeWasm();
+
+const captionsDir = new URL("./public/captions/", import.meta.url);
+const captionFilesPackaged =
+  existsSync(fileURLToPath(new URL("transformers.min.js", captionsDir))) &&
+  existsSync(fileURLToPath(new URL("models/whisper-tiny.en", captionsDir)));
 
 const skipReact = [/\/node_modules\//, /\/workers\//, /\/worklets\//];
 
@@ -23,6 +29,9 @@ process.env.X_LOCAL_EXPLORER ??= "false";
 export const dataDir = normalizePath(fileURLToPath(new URL("./data", import.meta.url)));
 
 export default defineConfig({
+  define: {
+    __CASTHOP_CAPTION_FILES__: JSON.stringify(captionFilesPackaged),
+  },
   plugins: [
     react({
       exclude: skipReact,

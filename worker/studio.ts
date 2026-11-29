@@ -1065,8 +1065,9 @@ export class StudioDurableObject {
 
     if (event === "track_published") {
       const track = webhookPublishedTrack(body);
-      if (track && (track.name === TALKBACK_TRACK_NAME || state.talkback)) {
-        await this.enforceTalkbackLivekit(state, track);
+      const latest = (await this.getState()) ?? state;
+      if (track && (track.name === TALKBACK_TRACK_NAME || latest.talkback)) {
+        await this.enforceTalkbackLivekit(latest, track);
       }
     }
     if (event === "participant_joined") {
@@ -2127,8 +2128,9 @@ export class StudioDurableObject {
   }
 
   private async enforceTalkbackLivekit(state: StudioState, extra?: ReturnType<typeof webhookPublishedTrack>): Promise<void> {
+    const latest = (await this.getState()) ?? state;
     try {
-      await enforceTalkbackTracks(this.env, state.id, state.talkback ?? null, extra);
+      await enforceTalkbackTracks(this.env, latest.id, latest.talkback ?? null, extra);
     } catch (err) {
       console.warn("talkback livekit", err);
     }

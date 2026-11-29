@@ -72,6 +72,14 @@ test("file playback captures the video element, not the display", () => {
   assert.match(studio, /simulcast: false/);
 });
 
+test("openMediaClip drops the video, blob URL, and AudioContext if captureStream is missing", () => {
+  const src = readFileSync(join(root, "src/lib/media-clip.ts"), "utf8");
+  assert.match(
+    src,
+    /catch \(err\) \{\s*video\.remove\(\);\s*URL\.revokeObjectURL\(url\);\s*void ctx\.close\(\);\s*throw err;/s,
+  );
+});
+
 test("egress template feeds screen share into the main compose tile", () => {
   const src = readFileSync(join(root, "src/pages/EgressTemplate.tsx"), "utf8");
   assert.match(src, /Track\.Source\.ScreenShare/);

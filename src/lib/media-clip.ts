@@ -82,7 +82,15 @@ export function openMediaClip(file: File): MediaClipHandle {
     /* captureStream audio below */
   }
 
-  const captured = captureDecodedStream(video);
+  let captured: MediaStream;
+  try {
+    captured = captureDecodedStream(video);
+  } catch (err) {
+    video.remove();
+    URL.revokeObjectURL(url);
+    void ctx.close();
+    throw err;
+  }
   const out = new MediaStream();
   const videoTrack = captured.getVideoTracks()[0];
   if (videoTrack) {

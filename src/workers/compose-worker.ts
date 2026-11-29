@@ -1,6 +1,7 @@
 import { composeFrame, type ComposeBackend } from "../lib/compositor";
 import type { ComposeWorkerIn, ComposeWorkerOut } from "../lib/compose-messages";
 import { FRAME_SAMPLE_CAP, pushSample, usedSamples } from "../lib/compose-support";
+import { orderedComposeIds, type ComposeTileRole } from "../lib/compose-sources";
 import type { LayoutMode } from "../lib/wasm";
 
 const OUTPUT_FPS = 30;
@@ -8,6 +9,7 @@ const OUTPUT_INTERVAL_MS = 1000 / OUTPUT_FPS;
 
 const tiles = new Map<string, VideoFrame>();
 const order: string[] = [];
+const roles = new Map<string, ComposeTileRole>();
 const pumps = new Map<string, AbortController>();
 const samples = new Float64Array(FRAME_SAMPLE_CAP);
 const cursor = { i: 0, n: 0 };
@@ -38,7 +40,7 @@ function closeTile(id: string): void {
 
 function sources(): VideoFrame[] {
   const out: VideoFrame[] = [];
-  for (const id of order) {
+  for (const id of orderedComposeIds(order, (id) => roles.get(id))) {
     const frame = tiles.get(id);
     if (frame) out.push(frame);
   }
@@ -144,6 +146,7 @@ function stop(): void {
   for (const id of [...pumps.keys()]) abortPump(id);
   for (const id of [...tiles.keys()]) closeTile(id);
   order.length = 0;
+  roles.clear();
   void writer?.close().catch(() => undefined);
   writer = null;
   canvas = null;
@@ -165,6 +168,7 @@ self.onmessage = (ev: MessageEvent<ComposeWorkerIn>) => {
     abortPump(msg.id);
     const ac = new AbortController();
     pumps.set(msg.id, ac);
+    roles.set(msg.id, msg.role ?? "cam");
     if (!order.includes(msg.id)) order.push(msg.id);
     void pump(msg.id, msg.readable, ac.signal);
     return;
@@ -173,6 +177,7 @@ self.onmessage = (ev: MessageEvent<ComposeWorkerIn>) => {
     abortPump(msg.id);
     const i = order.indexOf(msg.id);
     if (i >= 0) order.splice(i, 1);
+    roles.delete(msg.id);
     closeTile(msg.id);
     return;
   }

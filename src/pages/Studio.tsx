@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ConnectionState,
@@ -9,8 +9,8 @@ import {
   Track,
   VideoPresets,
 } from "livekit-client";
-import { Link, Mic, MicOff, MonitorUp, Video, VideoOff, X } from "lucide-react";
-import { VideoTile } from "../components/VideoTile";
+import { Film, Link, Mic, MicOff, MonitorUp, Pause, Play, Square, Video, VideoOff, X } from "lucide-react";
+import { MediaTile, VideoTile } from "../components/VideoTile";
 import { LanguageSwitcher, useI18n, type MessageKey } from "../i18n";
 import {
   createClip,
@@ -46,6 +46,13 @@ import { loadDenoisePref, saveDenoisePrefPair } from "../lib/denoise-prefs";
 import { processWithPipeline, type PipelineHandle } from "../lib/effects";
 import { fxBackendForDenoise } from "../lib/fx";
 import { openUserMedia } from "../lib/media";
+import {
+  MEDIA_CLIP_MAX_LABEL,
+  mediaClipLabel,
+  openMediaClip,
+  validateMediaClip,
+  type MediaClipHandle,
+} from "../lib/media-clip";
 import { loadSession, saveSession } from "../lib/session";
 import { canConnectToStudio } from "../lib/studio-entry";
 import { SHOT_LIVE_MS, shotFromUrl, shotStudio } from "../lib/studio-shot";
@@ -227,6 +234,9 @@ export function Studio() {
   const originalAudioRef = useRef<MediaStreamTrack | null>(null);
   const denoiseHandleRef = useRef<PipelineHandle | null>(null);
   const blurHandleRef = useRef<CameraBlurHandle | null>(null);
+  const mediaClipRef = useRef<MediaClipHandle | null>(null);
+  const mediaFileRef = useRef<HTMLInputElement>(null);
+  const [mediaClip, setMediaClip] = useState<{ name: string; playing: boolean } | null>(null);
   const [error, setError] = useState("");
   const [chatDraft, setChatDraft] = useState("");
   const [youtubeChat, setYoutubeChat] = useState(Boolean(shot));
@@ -557,6 +567,8 @@ export function Studio() {
       denoiseHandleRef.current = null;
       originalAudioRef.current?.stop();
       originalAudioRef.current = null;
+      mediaClipRef.current?.stop();
+      mediaClipRef.current = null;
       window.clearTimeout(refreshTimer);
       current?.disconnect();
     };
@@ -795,14 +807,147 @@ export function Studio() {
     }
   }
 
+  async function unpublishScreen(participant: LocalParticipant) {
+    const pubs = [
+      participant.getTrackPublication(Track.Source.ScreenShare),
+      participant.getTrackPublication(Track.Source.ScreenShareAudio),
+    ];
+    for (const pub of pubs) {
+      if (pub?.track) await participant.unpublishTrack(pub.track);
+    }
+  }
+
+  async function stopMediaClip() {
+    const handle = mediaClipRef.current;
+    mediaClipRef.current = null;
+    setMediaClip(null);
+    if (!handle) return;
+    const participant = room?.localParticipant;
+    if (participant) {
+      try {
+        await unpublishScreen(participant);
+      } catch {
+        /* already gone */
+      }
+    }
+    handle.stop();
+  }
+
+  async function publishClipTracks(participant: LocalParticipant, stream: MediaStream) {
+    const next = stream.getVideoTracks()[0];
+    const existing = participant.getTrackPublication(Track.Source.ScreenShare)?.track?.mediaStreamTrack;
+    if (next && existing === next) return;
+    await unpublishScreen(participant);
+    const video = next;
+    const audio = stream.getAudioTracks()[0];
+    if (video) {
+      await participant.publishTrack(video, {
+        source: Track.Source.ScreenShare,
+        simulcast: false,
+        degradationPreference: "maintain-framerate",
+        videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 30 },
+      });
+    }
+    if (audio) {
+      await participant.publishTrack(audio, { source: Track.Source.ScreenShareAudio });
+    }
+  }
+
   async function shareScreen() {
     try {
+      await stopMediaClip();
       await room?.localParticipant.setScreenShareEnabled(true);
       if (isHostRef.current) await setLayout(id, "screen");
     } catch (err) {
       setError(err instanceof Error ? err.message : t("errScreen"));
     }
   }
+
+  async function onPickMedia(ev: ChangeEvent<HTMLInputElement>) {
+    const file = ev.target.files?.[0];
+    ev.target.value = "";
+    if (!file || !isHost) return;
+    const reject = validateMediaClip(file);
+    if (reject === "size") {
+      setError(t("errMediaSize", { size: MEDIA_CLIP_MAX_LABEL }));
+      return;
+    }
+    if (reject) {
+      setError(t("errMediaType"));
+      return;
+    }
+    setError("");
+    await stopMediaClip();
+    let handle: MediaClipHandle;
+    try {
+      handle = openMediaClip(file);
+    } catch {
+      setError(t("errMedia"));
+      return;
+    }
+    mediaClipRef.current = handle;
+    handle.video.addEventListener("ended", () => {
+      setMediaClip((prev) => (prev ? { ...prev, playing: false } : prev));
+    });
+    try {
+      await handle.play();
+    } catch {
+      handle.stop();
+      mediaClipRef.current = null;
+      setError(t("errMedia"));
+      return;
+    }
+    setMediaClip({ name: mediaClipLabel(file.name), playing: true });
+    if (isHost) {
+      setStudio((prev) => (prev ? { ...prev, layout: "screen" } : prev));
+      if (!shot) {
+        try {
+          const next = await setLayout(id, "screen");
+          setStudio((prev) => mergeStudio(prev, next, prev?.viewerRole ?? "guest"));
+        } catch (err) {
+          setError(err instanceof Error ? err.message : t("errLayout"));
+        }
+      }
+    }
+    const participant = room?.localParticipant;
+    if (participant && !shot) {
+      try {
+        await participant.setScreenShareEnabled(false);
+      } catch {
+        /* not sharing */
+      }
+      try {
+        await publishClipTracks(participant, handle.stream);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t("errMedia"));
+      }
+    }
+  }
+
+  async function onToggleMedia() {
+    const handle = mediaClipRef.current;
+    if (!handle) return;
+    try {
+      if (handle.playing()) {
+        handle.pause();
+        setMediaClip((prev) => (prev ? { ...prev, playing: false } : prev));
+      } else {
+        await handle.play();
+        setMediaClip((prev) => (prev ? { ...prev, playing: true } : prev));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("errMedia"));
+    }
+  }
+
+  useEffect(() => {
+    const handle = mediaClipRef.current;
+    const participant = room?.localParticipant;
+    if (shot || !handle || !participant) return;
+    void publishClipTracks(participant, handle.stream).catch((err: unknown) => {
+      setError(err instanceof Error ? err.message : t("errMedia"));
+    });
+  }, [room, shot, t]);
 
   async function onLayout(layout: LayoutId) {
     if (!isHost) return;
@@ -1219,18 +1364,24 @@ export function Studio() {
           <section className={`program ${programClass(studio.layout, stagePeople.length)}`} aria-label={t("programPreview")}>
             {studio.layout === "screen" ? (
               <>
-                <VideoTile
-                  booth
-                  tone="cam1"
-                  participant={stagePeople.find((p) => p.participant?.getTrackPublication(Track.Source.ScreenShare))?.participant}
-                  label={t("screen")}
-                />
+                {mediaClip && mediaClipRef.current ? (
+                  <MediaTile video={mediaClipRef.current.video} label={mediaClip.name} />
+                ) : (
+                  <VideoTile
+                    booth
+                    tone="cam1"
+                    prefer="screen"
+                    participant={stagePeople.find((p) => p.participant?.getTrackPublication(Track.Source.ScreenShare))?.participant}
+                    label={t("screen")}
+                  />
+                )}
                 <div className="cams">
                   {stagePeople.slice(0, 3).map((p, i) => (
                     <VideoTile
                       key={p.info.identity}
                       booth
                       tone={tileTone(i)}
+                      prefer="camera"
                       participant={p.participant}
                       label={p.info.name}
                       local={p.participant instanceof LocalParticipant}
@@ -1244,13 +1395,14 @@ export function Studio() {
                   key={p.info.identity}
                   booth
                   tone={tileTone(i)}
+                  prefer="camera"
                   participant={p.participant}
                   label={p.info.name}
                   local={p.participant instanceof LocalParticipant}
                 />
               ))
             )}
-            {stagePeople.length === 0 ? <VideoTile booth tone="cam1" label={t("emptyStage")} /> : null}
+            {stagePeople.length === 0 && !mediaClip ? <VideoTile booth tone="cam1" label={t("emptyStage")} /> : null}
             <div className="l3">
               <b>{studio.bannerTitle}</b>
               <span>{studio.bannerSubtitle}</span>
@@ -1311,6 +1463,53 @@ export function Studio() {
               <MonitorUp className="i" size={16} strokeWidth={1.6} />
               <span>{t("share")}</span>
             </button>
+            {isHost ? (
+              <>
+                <input
+                  ref={mediaFileRef}
+                  className="sr-only"
+                  type="file"
+                  accept="video/mp4,video/webm,.mp4,.webm"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  data-testid="media-clip-file"
+                  onChange={(e) => void onPickMedia(e)}
+                />
+                <button
+                  className="ctl"
+                  type="button"
+                  onClick={() => mediaFileRef.current?.click()}
+                  title={t("playFileTitle")}
+                  aria-label={t("playFile")}
+                >
+                  <Film className="i" size={16} strokeWidth={1.6} />
+                  <span>{t("playFile")}</span>
+                </button>
+                {mediaClip ? (
+                  <>
+                    <button
+                      className="ctl icon"
+                      type="button"
+                      onClick={() => void onToggleMedia()}
+                      title={mediaClip.playing ? t("mediaPause") : t("mediaPlay")}
+                      aria-label={mediaClip.playing ? t("mediaPause") : t("mediaPlay")}
+                      aria-pressed={mediaClip.playing}
+                    >
+                      {mediaClip.playing ? <Pause className="i" size={16} strokeWidth={1.6} /> : <Play className="i" size={16} strokeWidth={1.6} />}
+                    </button>
+                    <button
+                      className="ctl icon"
+                      type="button"
+                      onClick={() => void stopMediaClip()}
+                      title={t("mediaStop")}
+                      aria-label={t("mediaStop")}
+                    >
+                      <Square className="i" size={16} strokeWidth={1.6} />
+                    </button>
+                  </>
+                ) : null}
+              </>
+            ) : null}
             <span className="sep" />
             <button
               className={`ctl${denoiseOn ? "" : " dim"}`}

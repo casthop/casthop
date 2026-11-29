@@ -6,6 +6,7 @@ User-facing changes, grouped by tagged release.
 
 ### Added
 
+- Hosts can play an MP4 or WebM on stage from a local file. Decode stays in the browser (`<video>` + `captureStream`), not screen share, so the clip is a real tile in the 16:9 and 9:16 mix with play, pause, and stop. Audio goes into the program at a reduced level.
 - Guest join checks camera, microphone, and connection before backstage. Each row shows ok or a problem; guests can still join. A virtual mic (Voicemod, VB-Audio/VB-Cable, BlackHole, Krisp, NVIDIA Broadcast) gets a short hint to pick the real one.
 - Live captions (English, off by default). Each speaker's speech is transcribed in their own browser by a small on-device model (Web Worker, loaded only when captions are on; model files self-hosted, no audio leaves the device). Text is batched into the studio, can be drawn on the program or kept off the stream, and is saved as `captions.vtt` in the Recordings panel. Devices that cannot run it show a short message. Settings shows the caption controls only when the model files are installed (in `public/captions/` or at `VITE_CAPTION_*` URLs). Saved captions are timed from the start of the recording.
 

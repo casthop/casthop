@@ -1,6 +1,7 @@
 import { composeFrame, pickComposeBackend, pickComposeThread, spawnComposeWorker, type ComposeBackend, type ComposeCaption, type ComposePin } from "./compositor";
 import type { ComposeWorkerIn, ComposeWorkerOut } from "./compose-messages";
 import { FRAME_SAMPLE_CAP, pushSample, supportsOffscreenCompose, supportsTrackGenerator, usedSamples } from "./compose-support";
+import { orderedComposeIds, type ComposeTileRole } from "./compose-sources";
 import { OUT_H, OUT_W, VERT_H, VERT_W } from "./draw-canvas";
 import type { LayoutMode } from "./wasm";
 
@@ -16,7 +17,7 @@ export type ProgramCompose = {
   thread: "worker" | "main";
   backend: ComposeBackend;
   outputTrack: MediaStreamTrack | null;
-  addSource: (id: string, source: MediaStreamTrack | HTMLVideoElement) => void;
+  addSource: (id: string, source: MediaStreamTrack | HTMLVideoElement, role?: ComposeTileRole) => void;
   removeSource: (id: string) => void;
   setMeta: (
     mode: LayoutMode,
@@ -120,13 +121,13 @@ async function startWorker(opts: {
     thread: "worker",
     backend,
     outputTrack,
-    addSource: (id, source) => {
+    addSource: (id, source, role) => {
       const track = source instanceof MediaStreamTrack ? source : source.srcObject instanceof MediaStream ? source.srcObject.getVideoTracks()[0] : null;
       if (!track) return;
       try {
         const processor = new MediaStreamTrackProcessor({ track });
         processors.set(id, processor);
-        post(worker, { type: "add", id, readable: processor.readable }, [processor.readable]);
+        post(worker, { type: "add", id, readable: processor.readable, role }, [processor.readable]);
       } catch (err) {
         console.warn("compose track processor", err);
       }
@@ -171,6 +172,7 @@ function startMain(opts: {
   height: number;
 }): ProgramCompose {
   const videos = new Map<string, HTMLVideoElement>();
+  const roles = new Map<string, ComposeTileRole>();
   const owned: HTMLVideoElement[] = [];
   let mode = opts.mode;
   let title = opts.title;
@@ -202,7 +204,9 @@ function startMain(opts: {
       return;
     }
     busy = true;
-    const list = [...videos.values()].filter((v) => v.videoWidth > 0);
+    const list = orderedComposeIds([...videos.keys()], (id) => roles.get(id))
+      .map((id) => videos.get(id))
+      .filter((v): v is HTMLVideoElement => Boolean(v && v.videoWidth > 0));
     void composeFrame({
       backend,
       videos: list,
@@ -233,7 +237,8 @@ function startMain(opts: {
       return backend;
     },
     outputTrack,
-    addSource: (id, source) => {
+    addSource: (id, source, role) => {
+      roles.set(id, role ?? "cam");
       if (source instanceof HTMLVideoElement) {
         videos.set(id, source);
         return;
@@ -253,6 +258,7 @@ function startMain(opts: {
     removeSource: (id) => {
       const video = videos.get(id);
       videos.delete(id);
+      roles.delete(id);
       if (video && owned.includes(video)) {
         video.pause();
         video.srcObject = null;
@@ -283,6 +289,7 @@ function startMain(opts: {
       });
       owned.length = 0;
       videos.clear();
+      roles.clear();
       outputTrack?.stop();
     },
   };

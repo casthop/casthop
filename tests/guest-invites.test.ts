@@ -3,8 +3,11 @@ import { after, afterEach, before, test } from "node:test";
 import { app, StudioDurableObject } from "../worker/index.ts";
 import {
   findInviteByHash,
+  guestInviteIsLive,
   guestJoinUrl,
   hashInviteToken,
+  liveGuestInvites,
+  MAX_GUEST_INVITES,
   parseInviteToken,
   parseInviteTtlHours,
   type GuestInvite,
@@ -114,8 +117,8 @@ async function createStudio(env: Env, cookie: string) {
   return json<{ id: string }>(res);
 }
 
-async function createInvite(env: Env, cookie: string, id: string, ttlHours?: number) {
-  const res = await app.request(
+async function postInvite(env: Env, cookie: string, id: string, ttlHours?: number) {
+  return app.request(
     `https://casthop.test/api/studios/${id}/guest-invites`,
     {
       method: "POST",
@@ -124,6 +127,10 @@ async function createInvite(env: Env, cookie: string, id: string, ttlHours?: num
     },
     env,
   );
+}
+
+async function createInvite(env: Env, cookie: string, id: string, ttlHours?: number) {
+  const res = await postInvite(env, cookie, id, ttlHours);
   assert.equal(res.status, 200, await res.clone().text());
   return json<{ id: string; url: string; expiresAt: number }>(res);
 }
@@ -178,6 +185,23 @@ test("parseInviteTtlHours accepts 1, 24 and 168 hours", () => {
   assert.equal(guestJoinUrl("https://studio.example.com/", "abc", "tok"), "https://studio.example.com/join/abc?i=tok");
 });
 
+test("guestInviteIsLive ignores revoked, used, and expired rows", () => {
+  const now = 1_000_000;
+  const base = {
+    id: "a",
+    tokenHash: "aa".repeat(32),
+    createdAt: now - 10,
+    expiresAt: now + 10,
+    usedBy: null as string | null,
+    revokedAt: null as number | null,
+  };
+  assert.equal(guestInviteIsLive(base, now), true);
+  assert.equal(guestInviteIsLive({ ...base, revokedAt: now }, now), false);
+  assert.equal(guestInviteIsLive({ ...base, usedBy: "g-1" }, now), false);
+  assert.equal(guestInviteIsLive({ ...base, expiresAt: now }, now), false);
+  assert.equal(liveGuestInvites([base, { ...base, id: "b", usedBy: "g-1" }], now).map((row) => row.id).join(), "a");
+});
+
 test("findInviteByHash compares hashes in constant time and ignores the raw token", async () => {
   const token = "ok-token-with-enough-chars";
   const tokenHash = await hashInviteToken(token);
@@ -202,7 +226,7 @@ test("a one-time invite can be used once, then the same guest can reconnect", as
 
   const other = await mintGuest(env, id, { name: "Mallory", invite: token });
   assert.equal(other.status, 403);
-  assert.equal((await json<{ error: string }>(other)).error, "invite used");
+  assert.equal((await json<{ error: string }>(other)).error, "bad invite");
 
   const again = await json<{ identity: string }>(
     await mintGuest(env, id, { invite: token, identity: first.identity, guestSecret: first.guestSecret }),
@@ -218,7 +242,7 @@ test("a one-time invite can be used once, then the same guest can reconnect", as
     await app.request(`https://casthop.test/api/studios/${id}/guest-invites`, { headers: { Cookie: cookie } }, env),
   );
   assert.equal(listed.guestUrl, `https://casthop.test/join/${id}`);
-  assert.equal(listed.invites[0]?.used, true);
+  assert.equal(listed.invites.length, 0);
   const blob = JSON.stringify(listed);
   assert.equal(blob.includes(token), false);
   assert.equal(blob.includes("tokenHash"), false);
@@ -250,7 +274,7 @@ test("a revoked invite cannot be used", async () => {
   assert.equal(revoked.status, 200, await revoked.clone().text());
   const res = await mintGuest(env, id, { invite: token });
   assert.equal(res.status, 403);
-  assert.equal((await json<{ error: string }>(res)).error, "invite revoked");
+  assert.equal((await json<{ error: string }>(res)).error, "bad invite");
 });
 
 test("turning off the reusable link keeps joined guests and blocks new ones", async () => {
@@ -278,6 +302,32 @@ test("turning off the reusable link keeps joined guests and blocks new ones", as
   const created = await createInvite(env, cookie, id);
   const invited = await mintGuest(env, id, { invite: inviteToken(created.url) });
   assert.equal(invited.status, 200, await invited.clone().text());
+});
+
+test("used and expired invites do not fill the cap", async () => {
+  const env = makeEnv();
+  const cookie = await signIn(env, "host-cap@example.com");
+  const { id } = await createStudio(env, cookie);
+  const first = await createInvite(env, cookie, id, 1);
+  for (let i = 1; i < MAX_GUEST_INVITES; i++) await createInvite(env, cookie, id, 1);
+  const full = await postInvite(env, cookie, id, 1);
+  assert.equal(full.status, 429);
+  assert.equal((await json<{ error: string }>(full)).error, "too many invites");
+
+  const minted = await mintGuest(env, id, { invite: inviteToken(first.url) });
+  assert.equal(minted.status, 200, await minted.clone().text());
+  const afterUse = await createInvite(env, cookie, id, 1);
+
+  const fullAgain = await postInvite(env, cookie, id, 1);
+  assert.equal(fullAgain.status, 429);
+
+  Date.now = () => afterUse.expiresAt + 1;
+  const afterExpire = await createInvite(env, cookie, id, 1);
+  const listed = await json<{ invites: { id: string }[] }>(
+    await app.request(`https://casthop.test/api/studios/${id}/guest-invites`, { headers: { Cookie: cookie } }, env),
+  );
+  assert.equal(listed.invites.length, 1);
+  assert.equal(listed.invites[0]?.id, afterExpire.id);
 });
 
 test("invite URLs use PUBLIC_ORIGIN, not the Host header", async () => {

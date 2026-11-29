@@ -62,6 +62,7 @@ import {
   findInviteByHash,
   GUEST_INVITE_STORE_KEY,
   isInviteTokenHash,
+  liveGuestInvites,
   MAX_GUEST_INVITES,
   parseInviteTtlHours,
   publicGuestInvite,
@@ -323,7 +324,10 @@ export class StudioDurableObject {
     if (action === "guest-invites-list") {
       if (!isHost) return json({ error: "host key required" }, 403);
       const store = await this.guestInviteStore();
-      return json({ openLink: store.openLink, invites: store.invites.map(publicGuestInvite) });
+      return json({
+        openLink: store.openLink,
+        invites: liveGuestInvites(store.invites).map(publicGuestInvite),
+      });
     }
 
     if (action === "guest-invites-create") {
@@ -332,9 +336,12 @@ export class StudioDurableObject {
       if (ttlHours == null) return json({ error: "invalid ttl" }, 400);
       if (!isInviteTokenHash(body.tokenHash)) return json({ error: "token hash required" }, 400);
       const store = await this.guestInviteStore();
-      const active = store.invites.filter((row) => !row.revokedAt);
-      if (active.length >= MAX_GUEST_INVITES) return json({ error: "too many invites" }, 429);
       const now = Date.now();
+      store.invites = liveGuestInvites(store.invites, now);
+      if (store.invites.length >= MAX_GUEST_INVITES) {
+        await this.putGuestInviteStore(store);
+        return json({ error: "too many invites" }, 429);
+      }
       const invite: GuestInvite = {
         id: randomId(8),
         tokenHash: body.tokenHash,
@@ -1946,12 +1953,17 @@ export class StudioDurableObject {
       if (inviteHash) {
         if (!isInviteTokenHash(inviteHash)) return json({ error: "bad invite" }, 403);
         invite = findInviteByHash(store.invites, inviteHash);
-        if (!invite) return json({ error: "bad invite" }, 403);
-        if (invite.revokedAt) return json({ error: "invite revoked" }, 403);
-        if (invite.usedBy) {
-          if (invite.usedBy !== identity) return json({ error: "invite used" }, 403);
-        } else if (Date.now() >= invite.expiresAt) {
-          return json({ error: "invite expired" }, 403);
+        if (invite) {
+          if (invite.revokedAt) return json({ error: "invite revoked" }, 403);
+          if (invite.usedBy) {
+            if (invite.usedBy !== identity) return json({ error: "invite used" }, 403);
+          } else if (Date.now() >= invite.expiresAt) {
+            return json({ error: "invite expired" }, 403);
+          }
+        } else if (!existing) {
+          // Used, expired, and revoked rows are dropped on save. A guest who already
+          // joined can reconnect with their secret even if this link is gone.
+          return json({ error: "bad invite" }, 403);
         }
       } else if (!existing && store.openLink === false) {
         return json({ error: "invite required" }, 403);
@@ -1999,6 +2011,7 @@ export class StudioDurableObject {
   }
 
   private async putGuestInviteStore(store: GuestInviteStore): Promise<void> {
+    store.invites = liveGuestInvites(store.invites);
     await this.ctx.storage.put(GUEST_INVITE_STORE_KEY, store);
   }
 

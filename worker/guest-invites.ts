@@ -69,6 +69,14 @@ export function findInviteByHash(invites: GuestInvite[], hash: string): GuestInv
   return found;
 }
 
+export function guestInviteIsLive(row: GuestInvite, now = Date.now()): boolean {
+  return !row.revokedAt && !row.usedBy && now < row.expiresAt;
+}
+
+export function liveGuestInvites(invites: GuestInvite[], now = Date.now()): GuestInvite[] {
+  return invites.filter((row) => guestInviteIsLive(row, now));
+}
+
 export function guestJoinUrl(origin: string, studioId: string, token?: string): string {
   const base = `${origin.replace(/\/$/, "")}/join/${studioId}`;
   return token ? `${base}?i=${token}` : base;

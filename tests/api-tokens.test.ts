@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { app, StudioDurableObject } from "../worker/index.ts";
 import { parseApiToken, parseApiTokenScope } from "../worker/api-tokens.ts";
-import { insertApiToken } from "../worker/db.ts";
-import { API_TOKEN_CREATE_MAX, API_TOKEN_MAX, API_TOKENS_PER_ACCOUNT, DEV_API_KEY, DEV_API_SECRET, SESSION_COOKIE, sha256hex, stripStreamKeys } from "../worker/security.ts";
+import { insertApiToken, touchApiToken } from "../worker/db.ts";
+import { API_TOKEN_CREATE_MAX, API_TOKEN_MAX, API_TOKEN_WINDOW_MS, API_TOKENS_PER_ACCOUNT, DEV_API_KEY, DEV_API_SECRET, SESSION_COOKIE, sha256hex, stripStreamKeys } from "../worker/security.ts";
 import type { Env, PublicApiToken, PublicStudio, StudioRecord } from "../worker/types.ts";
 import { FakeD1 } from "./fake-d1.ts";
 import { FakeR2 } from "./fake-r2.ts";
@@ -317,7 +317,7 @@ test("lastUsedAt is written on first use, then skipped inside the rate window", 
     await app.request("https://casthop.test/api/tokens", { headers: { Cookie: cookie } }, env),
   );
   const used = afterFirst.tokens[0]?.lastUsedAt;
-  assert.equal(typeof used, "number");
+  assert.ok(typeof used === "number");
 
   const second = await app.request("https://casthop.test/api/studios", { headers: auth(created.token) }, env);
   assert.equal(second.status, 200);
@@ -325,6 +325,16 @@ test("lastUsedAt is written on first use, then skipped inside the rate window", 
     await app.request("https://casthop.test/api/tokens", { headers: { Cookie: cookie } }, env),
   );
   assert.equal(afterSecond.tokens[0]?.lastUsedAt, used);
+
+  await touchApiToken(env.DB, created.id, used - API_TOKEN_WINDOW_MS - 1);
+  const third = await app.request("https://casthop.test/api/studios", { headers: auth(created.token) }, env);
+  assert.equal(third.status, 200);
+  const afterStale = await json<{ tokens: PublicApiToken[] }>(
+    await app.request("https://casthop.test/api/tokens", { headers: { Cookie: cookie } }, env),
+  );
+  const refreshed = afterStale.tokens[0]?.lastUsedAt;
+  assert.ok(typeof refreshed === "number");
+  assert.ok(refreshed >= used);
 });
 
 test("every API token call is rate limited", async () => {

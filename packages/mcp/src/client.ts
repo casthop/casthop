@@ -21,7 +21,7 @@ export function loadCasthopEnv(
     return { error: "CASTHOP_BASE_URL is not a valid URL" };
   }
   // Bearer token must not go over cleartext to a remote host.
-  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+  const loopback = ["127.0.0.1", "localhost", "[::1]", "::1"].includes(url.hostname);
   if (url.protocol !== "https:" && !loopback) {
     return { error: "CASTHOP_BASE_URL must be https unless the host is loopback" };
   }

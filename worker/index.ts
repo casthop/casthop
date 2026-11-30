@@ -340,7 +340,8 @@ app.post("/api/tokens", async (c) => {
   const sess = await loadSession(c);
   if (!sess) return c.json({ error: "sign in required" }, 401);
   attachSessionCookie(c, sess.cookie);
-  const body = (await c.req.json().catch(() => ({}))) as { label?: unknown; scope?: unknown };
+  const parsed: unknown = await c.req.json().catch(() => null);
+  const body = (parsed && typeof parsed === "object" ? parsed : {}) as { label?: unknown; scope?: unknown };
   const scope = parseApiTokenScope(body.scope);
   if (!scope) return c.json({ error: "scope must be read or write" }, 400);
   const issued = await issueHostApiToken(c.env, sess.account.id, asName(body.label, "Token"), scope);

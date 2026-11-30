@@ -401,3 +401,15 @@ test("token cap and create rate, and cookie auth still works without a token", a
   );
   assert.equal(signedOut.status, 401);
 });
+
+test("POST /api/tokens with a null body is 400, not 500", async () => {
+  const env = makeEnv();
+  const cookie = await signIn(env, "nullbody@example.com");
+  const res = await app.request(
+    "https://casthop.test/api/tokens",
+    { method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie }, body: "null" },
+    env,
+  );
+  assert.equal(res.status, 400);
+  assert.equal((await json<{ error: string }>(res)).error, "scope must be read or write");
+});

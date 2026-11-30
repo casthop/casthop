@@ -299,7 +299,7 @@ function ApiTokens() {
       </form>
       {revealed ? (
         <p className="token-once">
-          {t("homeApiTokenCreated")}
+          <span>{t("homeApiTokenCreated")}</span>
           <code>{revealed}</code>
         </p>
       ) : null}

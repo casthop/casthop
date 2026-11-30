@@ -9,10 +9,13 @@ describe("api tokens", { session: "host" }, () => {
     await screen.getByLabel("Label").fill("Cursor");
     await screen.getByRole("button", "Create token").click();
 
-    await expect(screen.getByText("Copy this token now. It will not be shown again.")).toBeVisible();
+    await expect(
+      screen.getByText("Copy this token now. It will not be shown again.", { exact: false }),
+    ).toBeVisible();
     await expect(screen.getByText("Cursor")).toBeVisible();
     await expect(screen.getByRole("button", "Revoke")).toBeVisible();
 
     await screen.getByRole("button", "Revoke").click();
+    await expect(screen.getByRole("button", "Revoke")).not.toBeVisible();
   });
 });

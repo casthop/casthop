@@ -53,6 +53,7 @@ import { captionsReady } from "../lib/caption-assets";
 import { loadDenoisePref, saveDenoisePrefPair } from "../lib/denoise-prefs";
 import { processWithPipeline, type PipelineHandle } from "../lib/effects";
 import { fxBackendForDenoise } from "../lib/fx";
+import { commitMicOriginal } from "../lib/audio-monitor";
 import { listDevices, openUserMedia, type DeviceSet } from "../lib/media";
 import {
   MEDIA_CLIP_MAX_LABEL,
@@ -1459,16 +1460,25 @@ export function Studio() {
     const raw = stream.getAudioTracks()[0];
     if (!raw) throw new Error(t("errMicChange"));
     const prevOriginal = originalAudioRef.current;
-    originalAudioRef.current = raw;
-    prevOriginal?.stop();
-    const saved = loadSession(id);
-    if (saved) saveSession({ ...saved, micId: deviceId || raw.getSettings().deviceId || saved.micId });
+    let settled = false;
+    const keep = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      originalAudioRef.current = commitMicOriginal(ok, raw, prevOriginal);
+      if (!ok) return;
+      const saved = loadSession(id);
+      if (saved) saveSession({ ...saved, micId: deviceId || raw.getSettings().deviceId || saved.micId });
+    };
     const local = room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
-    if (!local) return;
+    if (!local) {
+      keep(true);
+      return;
+    }
     let pipeline: PipelineHandle | undefined;
     try {
       if (fxBackendForDenoise(denoiseOn) === "off") {
         await local.replaceTrack(raw, { userProvidedTrack: true });
+        keep(true);
         denoiseHandleRef.current?.close();
         denoiseHandleRef.current = null;
         return;
@@ -1477,14 +1487,16 @@ export function Studio() {
       const track = pipeline.stream.getAudioTracks()[0];
       if (!track) {
         pipeline.close();
-        return;
+        throw new Error(t("errMicChange"));
       }
       await local.replaceTrack(track, { userProvidedTrack: true });
+      keep(true);
       const prev = denoiseHandleRef.current;
       denoiseHandleRef.current = pipeline;
       prev?.close();
     } catch (err) {
       if (pipeline && denoiseHandleRef.current !== pipeline) pipeline.close();
+      keep(false);
       throw err;
     }
   }

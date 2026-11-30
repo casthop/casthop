@@ -8,6 +8,7 @@ import {
   SILENCE_LEVEL,
   SILENCE_MS,
   alertsKey,
+  commitMicOriginal,
   connectionIssue,
   emptyMicWatch,
   meterWidth,
@@ -108,6 +109,22 @@ test("alertsKey is stable for the same set", () => {
     { identity: "g-2", name: "Bo", kind: "clipping" as const },
   ];
   assert.equal(alertsKey(rows), "g-1:silent|g-2:clipping");
+});
+
+test("commitMicOriginal stops the old track only after a successful swap", () => {
+  const stopped: string[] = [];
+  const prev = { id: "old", stop: () => stopped.push("old") };
+  const next = { id: "new", stop: () => stopped.push("new") };
+  assert.equal(commitMicOriginal(true, next, prev), next);
+  assert.deepEqual(stopped, ["old"]);
+});
+
+test("commitMicOriginal restores the old track if the swap fails", () => {
+  const stopped: string[] = [];
+  const prev = { id: "old", stop: () => stopped.push("old") };
+  const next = { id: "new", stop: () => stopped.push("new") };
+  assert.equal(commitMicOriginal(false, next, prev), prev);
+  assert.deepEqual(stopped, ["new"]);
 });
 
 test("studio audio monitor is not used by the compositor page", () => {

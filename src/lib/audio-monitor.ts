@@ -84,3 +84,15 @@ export function micSampleFrom(opts: {
     audioLevel: opts.audioLevel,
   };
 }
+
+export type StoppableTrack = { stop: () => void };
+
+/** Keep the new raw mic only after publish succeeds; otherwise restore the old one. */
+export function commitMicOriginal<T extends StoppableTrack>(ok: boolean, next: T, prev: T | null): T | null {
+  if (ok) {
+    if (prev && prev !== next) prev.stop();
+    return next;
+  }
+  if (next !== prev) next.stop();
+  return prev;
+}

@@ -291,6 +291,16 @@ export type StudioMember = {
 
 export type ViewerRole = "owner" | "cohost" | "guest";
 
+export type ApiTokenScope = "read" | "write";
+
+export type PublicApiToken = {
+  id: string;
+  label: string;
+  scope: ApiTokenScope;
+  createdAt: number;
+  lastUsedAt: number | null;
+};
+
 export type PublicStudio = Omit<
   StudioState,
   | "hostKeyHash"

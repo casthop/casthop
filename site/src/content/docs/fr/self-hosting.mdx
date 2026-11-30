@@ -78,6 +78,10 @@ Si l’application est derrière votre propre reverse proxy, définissez `CASTHO
 - Le MP4 mixé va dans le dossier de sortie d’Egress. Transformez-le en replay avec `casthop-post hls`, puis `POST /api/studios/:id/replays` avec `visibility` réglé sur `private` ou `public`. Les replays privés sont pour le propriétaire et les co-hôtes. Les replays publics se lisent sur `/watch/:id`.
 - En direct, **Clip** (ou la touche C) sauvegarde les 30 ou 60 dernières secondes. Les clips suivent les mêmes règles privé et public.
 
+## API et MCP
+
+Une fois connecté, la page d’accueil peut créer un jeton d’API en lecture, ou en lecture et écriture. Les scripts et les agents envoient `Authorization: Bearer` — jamais dans l’URL. Les clés de stream ne sont pas renvoyées. Réglage, routes et config Claude Desktop / Cursor : [API](https://github.com/casthop/casthop/blob/main/docs/api.md).
+
 ## Limites intégrées
 
 - Connexion : toutes les 15 minutes, 5 demandes de lien par réseau et 3 liens par e-mail.

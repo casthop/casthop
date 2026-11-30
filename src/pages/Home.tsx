@@ -3,13 +3,18 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { Logo } from "../components/Logo";
 import { LanguageSwitcher, useI18n } from "../i18n";
 import {
+  createApiToken,
   createStudio,
   getConfig,
   getMe,
+  listApiTokens,
   listStudios,
   logout,
   requestMagicLink,
+  revokeApiToken,
   type AccountMe,
+  type ApiTokenScope,
+  type PublicApiToken,
   type StudioRecord,
 } from "../lib/api";
 
@@ -170,6 +175,7 @@ export function Home() {
               </button>
               {error ? <p className="err">{error}</p> : null}
             </form>
+            <ApiTokens />
             {studios.length ? (
               <section className="studio-list">
                 <h2>{t("homeYourStudios")}</h2>
@@ -211,5 +217,107 @@ export function Home() {
         ) : null}
       </div>
     </div>
+  );
+}
+
+function ApiTokens() {
+  const { t } = useI18n();
+  const [tokens, setTokens] = useState<PublicApiToken[] | null>(null);
+  const [label, setLabel] = useState("");
+  const [scope, setScope] = useState<ApiTokenScope>("read");
+  const [busy, setBusy] = useState(false);
+  const [revealed, setRevealed] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    listApiTokens()
+      .then((data) => {
+        if (!cancelled) setTokens(data.tokens);
+      })
+      .catch(() => {
+        if (!cancelled) setTokens([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function onCreate(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    setRevealed("");
+    try {
+      const created = await createApiToken(label, scope);
+      setRevealed(created.token);
+      setLabel("");
+      setTokens((prev) => [
+        { id: created.id, label: created.label, scope: created.scope, createdAt: created.createdAt, lastUsedAt: created.lastUsedAt },
+        ...(prev ?? []),
+      ]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("homeApiTokenFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onRevoke(id: string) {
+    setError("");
+    try {
+      await revokeApiToken(id);
+      setTokens((prev) => (prev ?? []).filter((row) => row.id !== id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("homeApiTokenRevokeFailed"));
+    }
+  }
+
+  return (
+    <section className="studio-list">
+      <h2>{t("homeApiTokens")}</h2>
+      <p className="lede">{t("homeApiTokensLede")}</p>
+      <form onSubmit={(e) => void onCreate(e)}>
+        <input
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          aria-label={t("homeApiTokenLabel")}
+          placeholder={t("homeApiTokenLabelPlaceholder")}
+          maxLength={40}
+        />
+        <select
+          aria-label={t("homeApiTokenScope")}
+          value={scope}
+          onChange={(e) => setScope(e.target.value === "write" ? "write" : "read")}
+        >
+          <option value="read">{t("homeApiTokenRead")}</option>
+          <option value="write">{t("homeApiTokenWrite")}</option>
+        </select>
+        <button className="btn" type="submit" disabled={busy}>
+          {busy ? t("homeApiTokenCreating") : t("homeApiTokenCreate")}
+        </button>
+      </form>
+      {revealed ? (
+        <p className="token-once">
+          {t("homeApiTokenCreated")}
+          <code>{revealed}</code>
+        </p>
+      ) : null}
+      {error ? <p className="err">{error}</p> : null}
+      {(tokens ?? []).map((row) => (
+        <div className="studio-block" key={row.id}>
+          <div className="studio-row">
+            <b>{row.label}</b>
+            <span>
+              {row.scope === "write" ? t("homeApiTokenWrite") : t("homeApiTokenRead")}
+              {" · "}
+              <button className="btn quiet" type="button" onClick={() => void onRevoke(row.id)}>
+                {t("homeApiTokenRevoke")}
+              </button>
+            </span>
+          </div>
+        </div>
+      ))}
+    </section>
   );
 }

@@ -1,4 +1,4 @@
-import type { Account, ClipRecord, MemberRole, ReplayRecord, ReplayVisibility, StudioMember, StudioRecord } from "./types";
+import type { Account, ApiTokenScope, ClipRecord, MemberRole, PublicApiToken, ReplayRecord, ReplayVisibility, StudioMember, StudioRecord } from "./types";
 import { SIGNIN_WINDOW_MS } from "./security";
 
 export const SCHEMA = [
@@ -92,6 +92,16 @@ export const SCHEMA = [
     nonce TEXT PRIMARY KEY,
     exp INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS api_tokens (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS api_tokens_account ON api_tokens(account_id)`,
 ] as const;
 
 /** The studio list returns at most this many, newest first. */
@@ -174,6 +184,14 @@ export const Q = {
   deleteExpiredJtis: "DELETE FROM used_jtis WHERE exp < ?",
   insertNonce: "INSERT INTO service_nonces (nonce, exp) VALUES (?, ?)",
   deleteExpiredNonces: "DELETE FROM service_nonces WHERE exp < ?",
+  insertApiToken:
+    "INSERT INTO api_tokens (id, account_id, token_hash, label, scope, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  apiTokenById:
+    "SELECT id, account_id, token_hash, label, scope, created_at, last_used_at FROM api_tokens WHERE id = ?",
+  listApiTokens: "SELECT id, label, scope, created_at, last_used_at FROM api_tokens WHERE account_id = ? ORDER BY created_at DESC",
+  countApiTokens: "SELECT COUNT(*) AS n FROM api_tokens WHERE account_id = ?",
+  deleteApiToken: "DELETE FROM api_tokens WHERE id = ? AND account_id = ?",
+  touchApiToken: "UPDATE api_tokens SET last_used_at = ? WHERE id = ?",
 } as const;
 
 const migrated = new WeakSet<object>();
@@ -650,4 +668,75 @@ export function claimJti(db: D1Database, jti: string, expSeconds: number): Promi
 
 export function claimNonce(db: D1Database, nonce: string, expMs: number): Promise<boolean> {
   return claimOnce(db, Q.deleteExpiredNonces, Q.insertNonce, nonce, expMs);
+}
+
+export type ApiTokenRow = {
+  id: string;
+  account_id: string;
+  token_hash: string;
+  label: string;
+  scope: ApiTokenScope;
+  created_at: number;
+  last_used_at: number | null;
+};
+
+type ApiTokenListRow = {
+  id: string;
+  label: string;
+  scope: string;
+  created_at: number;
+  last_used_at: number | null;
+};
+
+function asApiTokenScope(value: string): ApiTokenScope {
+  return value === "write" ? "write" : "read";
+}
+
+function mapPublicApiToken(row: ApiTokenListRow): PublicApiToken {
+  return {
+    id: row.id,
+    label: row.label,
+    scope: asApiTokenScope(row.scope),
+    createdAt: row.created_at,
+    lastUsedAt: row.last_used_at,
+  };
+}
+
+export async function insertApiToken(
+  db: D1Database,
+  row: {
+    id: string;
+    accountId: string;
+    tokenHash: string;
+    label: string;
+    scope: ApiTokenScope;
+    createdAt: number;
+  },
+): Promise<void> {
+  await run(db, Q.insertApiToken, row.id, row.accountId, row.tokenHash, row.label, row.scope, row.createdAt, null);
+}
+
+export async function apiTokenById(db: D1Database, id: string): Promise<ApiTokenRow | null> {
+  const row = await first<ApiTokenRow>(db, Q.apiTokenById, id);
+  if (!row) return null;
+  return { ...row, scope: asApiTokenScope(row.scope) };
+}
+
+export async function listApiTokensFor(db: D1Database, accountId: string): Promise<PublicApiToken[]> {
+  const rows = await all<ApiTokenListRow>(db, Q.listApiTokens, accountId);
+  return rows.map(mapPublicApiToken);
+}
+
+export async function countApiTokensFor(db: D1Database, accountId: string): Promise<number> {
+  const row = await first<{ n: number }>(db, Q.countApiTokens, accountId);
+  return Number(row?.n ?? 0);
+}
+
+export async function deleteApiToken(db: D1Database, id: string, accountId: string): Promise<boolean> {
+  const res = await db.prepare(Q.deleteApiToken).bind(id, accountId).run();
+  return (res.meta.changes ?? 0) > 0;
+}
+
+export async function touchApiToken(db: D1Database, id: string, at = Date.now()): Promise<void> {
+  await run(db, Q.touchApiToken, at, id);
 }

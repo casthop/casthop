@@ -78,6 +78,10 @@ webhook は、LiveKit のキーで署名されます。スタジオはこれで�
 - ミックスした MP4 は、Egress の出力フォルダーに保存されます。`casthop-post hls` でリプレイにし、`POST /api/studios/:id/replays` で、`visibility` を `private` か `public` にして送ります。非公開のリプレイは、オーナーと共同ホスト用です。公開のリプレイは `/watch/:id` で再生されます。
 - ライブ中に **Clip**（または C キー）を押すと、直前の 30 秒か 60 秒を保存します。クリップも、非公開と公開のルールは同じです。
 
+## API と MCP
+
+サインインしたあと、ホームで読み取り、または読み取りと書き込みの API トークンを作れます。スクリプトやエージェントは `Authorization: Bearer` を使います。URL には付けません。ストリームキーは返しません。手順、エンドポイント、Claude Desktop / Cursor の設定は [API](https://github.com/casthop/casthop/blob/main/docs/api.md) です。
+
 ## 組み込みの上限
 
 - サインイン: 15 分ごとに、1 つのネットワークからリンク請求 5 回、1 つのメールにリンク 3 通まで。

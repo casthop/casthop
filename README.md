@@ -18,6 +18,7 @@ Casthop is an open-source live studio that runs in the browser, and you can run 
 - **Per-person tracks.** Turn on Separate recordings and each person on stage records their own audio and video in their browser.
 - **Chat.** Studio chat, plus YouTube, Twitch and Kick comments while live. Pin one onto the video.
 - **Live captions.** English, off by default. Each speaker is transcribed on their own device and only text reaches the studio. Show them on the stream or keep them off it; a `captions.vtt` is saved for the show.
+- **HTTP API and MCP.** Sign in, create a read or read/write token on the home page, and scripts or agents can list studios, set destinations, go live or stop, and fetch recordings, tracks, clips, captions, and chat. See [API](docs/api.md).
 
 Not done yet: TURN for guests on strict networks, and X and LinkedIn chat.
 
@@ -47,7 +48,7 @@ Step by step, with expected results and troubleshooting: [Getting started](site/
 
 Run the media servers on your own machine, then deploy the app with `bun run build && bunx wrangler deploy`. Use your own LiveKit keys (`lk generate-keys`). The public `devkey` only works on `127.0.0.1`. Guest invite links (reusable and one-time) use `PUBLIC_ORIGIN`, the public address of your site. See [Self-hosting](site/src/content/docs/en/self-hosting.mdx).
 
-A hosted version of Casthop is coming. Self-hosting stays free.
+A hosted version of Casthop is coming. Self-hosting stays free. The HTTP API and MCP server are included when you self-host; [API](docs/api.md).
 
 ## Languages
 

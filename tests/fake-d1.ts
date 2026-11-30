@@ -28,6 +28,7 @@ export class FakeD1 implements D1Database {
       "clips",
       "used_jtis",
       "service_nonces",
+      "api_tokens",
     ]) {
       this.tables.set(name, []);
     }
@@ -491,6 +492,51 @@ export class FakeD1 implements D1Database {
       }
       row.last_at = now;
       return { results: [{ count: row.count }], changes: 1 };
+    }
+    if (q === norm(Q.insertApiToken)) {
+      const [id, account_id, token_hash, label, scope, created_at, last_used_at] = binds;
+      if (this.rows("api_tokens").some((r) => r.id === id || r.token_hash === token_hash)) throw new Error("UNIQUE api_token");
+      this.rows("api_tokens").push({ id, account_id, token_hash, label, scope, created_at, last_used_at });
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.apiTokenById)) {
+      return { results: this.rows("api_tokens").filter((r) => r.id === binds[0]).map(clone), changes: 0 };
+    }
+    if (q === norm(Q.listApiTokens)) {
+      const results = this.rows("api_tokens")
+        .filter((r) => r.account_id === binds[0])
+        .map((r) => ({
+          id: r.id,
+          label: r.label,
+          scope: r.scope,
+          created_at: r.created_at,
+          last_used_at: r.last_used_at,
+        }))
+        .sort((a, b) => Number(b.created_at) - Number(a.created_at));
+      return { results, changes: 0 };
+    }
+    if (q === norm(Q.countApiTokens)) {
+      const n = this.rows("api_tokens").filter((r) => r.account_id === binds[0]).length;
+      return { results: [{ n }], changes: 0 };
+    }
+    if (q === norm(Q.deleteApiToken)) {
+      const before = this.rows("api_tokens").length;
+      this.tables.set(
+        "api_tokens",
+        this.rows("api_tokens").filter((r) => !(r.id === binds[0] && r.account_id === binds[1])),
+      );
+      return { results: [], changes: before === this.rows("api_tokens").length ? 0 : 1 };
+    }
+    if (q === norm(Q.touchApiToken)) {
+      const [last_used_at, id] = binds;
+      let changes = 0;
+      for (const r of this.rows("api_tokens")) {
+        if (r.id === id) {
+          r.last_used_at = last_used_at;
+          changes = 1;
+        }
+      }
+      return { results: [], changes };
     }
     if (q === norm(Q.bumpRate)) {
       const [key, nowBind, , windowBind] = binds;

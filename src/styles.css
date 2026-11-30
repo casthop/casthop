@@ -154,6 +154,12 @@ a {
   font-size: 13px;
 }
 
+.studio-row .btn.quiet {
+  height: auto;
+  padding: 0;
+  color: #5c616b;
+}
+
 .replay-list {
   list-style: none;
   margin: 10px 0 0;
@@ -243,10 +249,38 @@ a {
   color: #16171c;
 }
 
-.home input:focus {
+.home input:focus,
+.home select:focus {
   border-color: var(--accent);
   outline: none;
   box-shadow: 0 0 0 4px rgba(109, 100, 247, 0.18);
+}
+
+.home select {
+  height: 48px;
+  border-radius: 10px;
+  border: 1.5px solid #cfd3dc;
+  padding: 0 14px;
+  background: white;
+  color: #16171c;
+}
+
+.token-once {
+  max-width: 420px;
+  color: #5c616b;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.token-once code {
+  display: block;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: white;
+  color: #16171c;
+  font-size: 13px;
+  word-break: break-all;
 }
 
 .btn {

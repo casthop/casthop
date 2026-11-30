@@ -10,7 +10,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.e2e.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.e2e.json && tsc --noEmit -p packages/mcp/tsconfig.json",
     "lint": "cargo fmt -p casthop-media -p casthop-post -- --check && cargo fmt --manifest-path crates/casthop-hot/Cargo.toml -- --check",
     "test": "bun test --max-concurrency=1",
     "test:e2e": "bun scripts/e2e-live.mjs",

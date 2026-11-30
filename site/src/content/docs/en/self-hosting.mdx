@@ -78,6 +78,10 @@ If the app sits behind your own reverse proxy, set `CASTHOP_TRUST_FORWARDED=1` s
 - The mixed MP4 goes to the Egress output folder. Turn it into a replay with `casthop-post hls`, then `POST /api/studios/:id/replays` with `visibility` set to `private` or `public`. Private replays are for the owner and co-hosts. Public ones play at `/watch/:id`.
 - While live, **Clip** (or the C key) saves the last 30 or 60 seconds. Clips follow the same private and public rules.
 
+## API and MCP
+
+After you sign in, the home page can create a read or read/write API token. Scripts and agents use `Authorization: Bearer` — never a query string. Stream keys are never returned. Setup, endpoints, and Claude Desktop / Cursor config: [API](https://github.com/casthop/casthop/blob/main/docs/api.md).
+
 ## Limits built in
 
 - Sign-in: every 15 minutes, 5 link requests per network and 3 links per email.

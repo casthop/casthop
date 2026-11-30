@@ -151,23 +151,11 @@ jobs:
           echo "CASTHOP_DEV_LOGIN=1" >> .dev.vars
           mkdir -p data/recordings data/rtmp
           chmod 777 data/recordings
-      - run: docker compose up -d
+      - run: docker compose up -d --wait --wait-timeout 90
       - name: Start app
         run: bun run dev > /tmp/casthop-dev.log 2>&1 &
       - name: Wait for app and media plane
-        run: |
-          for i in $(seq 1 90); do
-            if curl -sf http://127.0.0.1:5173/api/health >/dev/null \
-              && curl -s -o /dev/null --max-time 2 http://127.0.0.1:7880 \
-              && curl -s -o /dev/null --max-time 2 http://127.0.0.1:9090; then
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "timeout waiting for app/livekit"
-          cat /tmp/casthop-dev.log || true
-          docker compose logs || true
-          exit 1
+        run: bash scripts/wait-media-plane.sh
       - name: Headless live to MediaMTX
         env:
           CI: "true"
@@ -177,6 +165,7 @@ jobs:
       - if: failure()
         run: |
           cat /tmp/casthop-dev.log || true
+          docker compose logs egress --no-color --tail 300 || true
           docker compose logs || true
 
   e2e-studio:
@@ -202,23 +191,11 @@ jobs:
           echo "CASTHOP_DEV_LOGIN=1" >> .dev.vars
           mkdir -p data/recordings data/rtmp
           chmod 777 data/recordings
-      - run: docker compose up -d
+      - run: docker compose up -d --wait --wait-timeout 90
       - name: Start app
         run: bun run dev > /tmp/casthop-dev.log 2>&1 &
       - name: Wait for app and media plane
-        run: |
-          for i in $(seq 1 90); do
-            if curl -sf http://127.0.0.1:5173/api/health >/dev/null \
-              && curl -s -o /dev/null --max-time 2 http://127.0.0.1:7880 \
-              && curl -s -o /dev/null --max-time 2 http://127.0.0.1:9090; then
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "timeout waiting for app/livekit"
-          cat /tmp/casthop-dev.log || true
-          docker compose logs || true
-          exit 1
+        run: bash scripts/wait-media-plane.sh
       - name: Studio UI flows
         env:
           CI: "true"
@@ -227,6 +204,7 @@ jobs:
       - if: failure()
         run: |
           cat /tmp/casthop-dev.log || true
+          docker compose logs egress --no-color --tail 300 || true
           docker compose logs || true
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

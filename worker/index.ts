@@ -374,7 +374,8 @@ app.post("/api/studios", async (c) => {
   if (denied) return denied;
   // Hosted studios are created by the signed service API so they carry a tenant.
   if (signinExternal(c.env)) return c.json({ error: "signin_external" }, 403);
-  const body = (await c.req.json().catch(() => ({}))) as { title?: string };
+  const parsed: unknown = await c.req.json().catch(() => null);
+  const body = (parsed && typeof parsed === "object" ? parsed : {}) as { title?: string };
   const title = asName(body.title, "Weekly product update");
   // The owner insert is the cap, so parallel POSTs cannot all pass a separate count.
   const created = await createStudio(c.env, {
@@ -932,7 +933,8 @@ app.post("/api/studios/:id/destinations", async (c) => {
   if (denied) return denied;
   const host = await hostAuth(c.env, id, callerAccount(caller));
   if (!host) return c.json({ error: "host access required" }, 403);
-  const body = await c.req.json().catch(() => ({}));
+  const parsed: unknown = await c.req.json().catch(() => null);
+  const body = parsed && typeof parsed === "object" ? parsed : {};
   const res = await doAction(c.env, id, "destinations", { ...(body as object), hostKey: host.hostKey });
   if (caller?.token) return jsonWithoutStreamKeys(res);
   return new Response(res.body, { status: res.status, headers: res.headers });
@@ -1200,7 +1202,8 @@ app.post("/api/studios/:id/live", async (c) => {
   if (denied) return denied;
   const host = await hostAuth(c.env, id, callerAccount(caller));
   if (!host) return c.json({ error: "host access required" }, 403);
-  const body = (await c.req.json().catch(() => ({}))) as { live?: boolean };
+  const parsed: unknown = await c.req.json().catch(() => null);
+  const body = (parsed && typeof parsed === "object" ? parsed : {}) as { live?: boolean };
   if (typeof body.live !== "boolean") return c.json({ error: "live required" }, 400);
   const hostKey = host.hostKey;
 

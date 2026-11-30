@@ -860,6 +860,29 @@ app.post("/api/studios/:id/talkback", async (c) => {
   return new Response(res.body, { status: res.status, headers: res.headers });
 });
 
+app.post("/api/studios/:id/mic-change", async (c) => {
+  const id = c.req.param("id");
+  const sess = await loadSession(c);
+  attachSessionCookie(c, sess?.cookie);
+  const host = await hostAuth(c.env, id, sess?.account);
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (host) {
+    const res = await doAction(c.env, id, "mic-change", {
+      identity: body.identity,
+      on: body.on,
+      from: host.identity,
+      hostKey: host.hostKey,
+    });
+    return new Response(res.body, { status: res.status, headers: res.headers });
+  }
+  delete body.hostKey;
+  if (!(typeof body.guestSecret === "string" && typeof body.identity === "string")) {
+    return c.json({ error: "host access required" }, 403);
+  }
+  const res = await doAction(c.env, id, "mic-change", body);
+  return new Response(res.body, { status: res.status, headers: res.headers });
+});
+
 app.post("/api/studios/:id/stage", async (c) => {
   const id = c.req.param("id");
   const sess = await loadSession(c);

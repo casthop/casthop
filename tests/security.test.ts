@@ -100,6 +100,7 @@ test("publicState never serializes the stream key or recording path for guests",
   assert.equal(pub.livePhase, "live");
   assert.equal(pub.destinations[0]?.status, "idle");
   assert.equal(pub.talkback, null);
+  assert.deepEqual(pub.micChangeRequests, []);
 });
 
 test("host publicState includes destination urls", () => {

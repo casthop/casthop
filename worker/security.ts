@@ -220,6 +220,7 @@ export function publicState(state: StudioState, opts: { includeUrls: boolean }):
     destinations: publicDestinations(state.destinations, opts.includeUrls),
     participants: state.participants,
     talkback: state.talkback ?? null,
+    micChangeRequests: state.micChangeRequests ?? [],
     chat: state.chat,
     pinnedChat: state.pinnedChat ?? null,
     captions: state.captions ?? defaultCaptions(),

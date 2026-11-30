@@ -269,6 +269,7 @@ export class StudioDurableObject {
         ),
         participants: [],
         talkback: null,
+        micChangeRequests: [],
         chat: [],
         pinnedChat: null,
         captions: defaultCaptions(),
@@ -391,6 +392,7 @@ export class StudioDurableObject {
       kicked.add(identity);
       state.kickedIdentities = [...kicked];
       dropTalkbackIfGone(state);
+      dropMicChangeIfGone(state);
       await this.putState(state);
       await this.enforceTalkbackLivekit(state);
       return json(publicState(state, { includeUrls: true }));
@@ -416,6 +418,10 @@ export class StudioDurableObject {
       await this.putState(state);
       await this.enforceTalkbackLivekit(state);
       return json(publicState(state, { includeUrls: true }));
+    }
+
+    if (action === "mic-change") {
+      return this.takeMicChange(state, body, isHost);
     }
 
     if (action === "stage") {
@@ -1076,7 +1082,9 @@ export class StudioDurableObject {
       if (latest.talkback) await this.enforceTalkbackLivekit(latest);
     }
     if (event === "participant_left") {
-      await this.endTalkbackIfIdentity(webhookParticipantIdentity(body));
+      const gone = webhookParticipantIdentity(body);
+      await this.endTalkbackIfIdentity(gone);
+      await this.endMicChangeIfIdentity(gone);
     }
     if (event === "participant_left" || event === "participant_joined" || event === "room_finished") {
       await this.watchPresence(state, event === "room_finished");
@@ -2115,6 +2123,7 @@ export class StudioDurableObject {
       (p) => p.role === "host" || p.onStage || now - p.joinedAt < GUEST_STALE_MS,
     );
     dropTalkbackIfGone(state);
+    dropMicChangeIfGone(state);
   }
 
   private async endTalkbackIfIdentity(identity: string): Promise<void> {
@@ -2125,6 +2134,46 @@ export class StudioDurableObject {
     state.talkback = null;
     await this.putState(state);
     await this.enforceTalkbackLivekit(state);
+  }
+
+  private async endMicChangeIfIdentity(identity: string): Promise<void> {
+    if (!identity) return;
+    const state = await this.getState();
+    if (!state) return;
+    const list = state.micChangeRequests ?? [];
+    const next = list.filter((row) => row.from !== identity && row.to !== identity);
+    if (next.length === list.length) return;
+    state.micChangeRequests = next;
+    await this.putState(state);
+  }
+
+  private async takeMicChange(state: StudioState, body: Record<string, unknown>, isHost: boolean): Promise<Response> {
+    const on = Boolean(body.on);
+    if (isHost) {
+      const from = asIdentity(body.from);
+      if (!from || !isHostIdentity(from)) return json({ error: "host identity required" }, 403);
+      const to = asIdentity(body.identity);
+      if (on) {
+        if (!to || to === from) return json({ error: "identity required" }, 400);
+        if (isComposerIdentity(to)) return json({ error: "identity required" }, 400);
+        const person = state.participants.find((p) => p.identity === to);
+        if (!person) return json({ error: "participant not found" }, 404);
+        const rest = (state.micChangeRequests ?? []).filter((row) => row.to !== to);
+        state.micChangeRequests = [...rest, { from, to }];
+      } else if (to) {
+        state.micChangeRequests = (state.micChangeRequests ?? []).filter((row) => row.to !== to);
+      } else {
+        state.micChangeRequests = [];
+      }
+      await this.putState(state);
+      return json(publicState(state, { includeUrls: true }));
+    }
+    const person = await this.chatAuthor(state, body, false);
+    if (!person) return json({ error: "host key required" }, 403);
+    if (on) return json({ error: "host key required" }, 403);
+    state.micChangeRequests = (state.micChangeRequests ?? []).filter((row) => row.to !== person.identity);
+    await this.putState(state);
+    return json(publicState(state, { includeUrls: false }));
   }
 
   private async enforceTalkbackLivekit(state: StudioState, extra?: ReturnType<typeof webhookPublishedTrack>): Promise<void> {
@@ -2236,6 +2285,13 @@ function dropTalkbackIfGone(state: StudioState): void {
   if (!tb) return;
   const ids = new Set(state.participants.map((p) => p.identity));
   if (!ids.has(tb.from) || !ids.has(tb.to)) state.talkback = null;
+}
+
+function dropMicChangeIfGone(state: StudioState): void {
+  const list = state.micChangeRequests;
+  if (!list?.length) return;
+  const ids = new Set(state.participants.map((p) => p.identity));
+  state.micChangeRequests = list.filter((row) => ids.has(row.from) && ids.has(row.to));
 }
 
 /** Platform chat runs only while live. A failed studio stays quiet until a host retries or ends it. */

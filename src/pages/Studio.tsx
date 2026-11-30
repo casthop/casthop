@@ -10,6 +10,7 @@ import {
   VideoPresets,
 } from "livekit-client";
 import { Film, Link, Mic, MicOff, MonitorUp, Pause, Play, Square, Video, VideoOff, X } from "lucide-react";
+import { MicAlerts, TileAudioStatus } from "../components/AudioMonitor";
 import { MediaTile, TalkbackHoldButton, VideoTile } from "../components/VideoTile";
 import { LanguageSwitcher, useI18n, type MessageKey } from "../i18n";
 import {
@@ -35,6 +36,7 @@ import {
   setSeparateRecordings,
   setStage,
   setTalkback,
+  setMicChange,
   sendCaption,
   captionsDownloadPath,
   isoDownloadPath,
@@ -51,7 +53,8 @@ import { captionsReady } from "../lib/caption-assets";
 import { loadDenoisePref, saveDenoisePrefPair } from "../lib/denoise-prefs";
 import { processWithPipeline, type PipelineHandle } from "../lib/effects";
 import { fxBackendForDenoise } from "../lib/fx";
-import { openUserMedia } from "../lib/media";
+import { commitMicOriginal } from "../lib/audio-monitor";
+import { listDevices, openUserMedia, type DeviceSet } from "../lib/media";
 import {
   MEDIA_CLIP_MAX_LABEL,
   mediaClipLabel,
@@ -269,6 +272,10 @@ export function Studio() {
     muted: Array<{ track: MediaStreamTrack; enabled: boolean }>;
   } | null>(null);
   const [talkbackTarget, setTalkbackTarget] = useState<string | null>(null);
+  const [micDevices, setMicDevices] = useState<DeviceSet>({ cameras: [], mics: [], speakers: [] });
+  const [pickerMicId, setPickerMicId] = useState("");
+  const [selfMicPicker, setSelfMicPicker] = useState(false);
+  const [micChangeBusy, setMicChangeBusy] = useState(false);
   const denoiseHandleRef = useRef<PipelineHandle | null>(null);
   const blurHandleRef = useRef<CameraBlurHandle | null>(null);
   const mediaClipRef = useRef<MediaClipHandle | null>(null);
@@ -703,6 +710,22 @@ export function Studio() {
       void stopTalkbackMedia();
     }
   }, [studio?.talkback?.from]);
+
+  const askedMicChange = Boolean(studio?.micChangeRequests?.some((row) => row.to === identityRef.current));
+  const showMicPicker = askedMicChange || selfMicPicker;
+
+  useEffect(() => {
+    if (!showMicPicker) return;
+    let cancelled = false;
+    void listDevices().then((listed) => {
+      if (cancelled) return;
+      setMicDevices(listed);
+      setPickerMicId((cur) => cur || loadSession(id)?.micId || listed.mics[0]?.deviceId || "");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showMicPicker, id]);
 
   useEffect(() => {
     if (!room) return;
@@ -1429,6 +1452,107 @@ export function Studio() {
     };
   }
 
+  async function applyMicDevice(deviceId: string) {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: deviceId ? { deviceId: { exact: deviceId } } : true,
+      video: false,
+    });
+    const raw = stream.getAudioTracks()[0];
+    if (!raw) throw new Error(t("errMicChange"));
+    const prevOriginal = originalAudioRef.current;
+    originalAudioRef.current = raw;
+    const local = room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
+    let pipeline: PipelineHandle | undefined;
+    try {
+      if (local) {
+        if (fxBackendForDenoise(denoiseOn) === "off") {
+          await local.replaceTrack(raw, { userProvidedTrack: true });
+        } else {
+          pipeline = await processWithPipeline(new MediaStream([raw]), fxBackendForDenoise(true));
+          const track = pipeline.stream.getAudioTracks()[0];
+          if (!track) {
+            pipeline.close();
+            throw new Error(t("errMicChange"));
+          }
+          await local.replaceTrack(track, { userProvidedTrack: true });
+        }
+      }
+    } catch (err) {
+      if (pipeline && denoiseHandleRef.current !== pipeline) pipeline.close();
+      originalAudioRef.current = commitMicOriginal(false, raw, prevOriginal);
+      throw err;
+    }
+    originalAudioRef.current = commitMicOriginal(true, raw, prevOriginal);
+    if (local) {
+      if (fxBackendForDenoise(denoiseOn) === "off") {
+        denoiseHandleRef.current?.close();
+        denoiseHandleRef.current = null;
+      } else if (pipeline) {
+        const prev = denoiseHandleRef.current;
+        denoiseHandleRef.current = pipeline;
+        prev?.close();
+      }
+    }
+    const saved = loadSession(id);
+    if (saved) saveSession({ ...saved, micId: deviceId || raw.getSettings().deviceId || saved.micId });
+  }
+
+  async function onChangeMic(identity: string) {
+    if (shot) return;
+    if (identity === identityRef.current) {
+      setSelfMicPicker(true);
+      return;
+    }
+    if (!isHost) return;
+    try {
+      const next = await setMicChange(id, { identity, on: true });
+      setStudio((prev) => mergeStudio(prev, next, prev?.viewerRole ?? "guest"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("errMicChange"));
+    }
+  }
+
+  async function onPickMic() {
+    if (micChangeBusy) return;
+    setMicChangeBusy(true);
+    try {
+      await applyMicDevice(pickerMicId);
+      setSelfMicPicker(false);
+      if (askedMicChange && !isHost) {
+        const saved = loadSession(id);
+        const next = await setMicChange(id, {
+          identity: identityRef.current,
+          on: false,
+          guestSecret: saved?.guestSecret,
+        });
+        setStudio((prev) => mergeStudio(prev, next, prev?.viewerRole ?? "guest"));
+      } else if (askedMicChange && isHost) {
+        const next = await setMicChange(id, { identity: identityRef.current, on: false });
+        setStudio((prev) => mergeStudio(prev, next, prev?.viewerRole ?? "guest"));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("errMicChange"));
+    } finally {
+      setMicChangeBusy(false);
+    }
+  }
+
+  async function onKeepMic() {
+    setSelfMicPicker(false);
+    if (!askedMicChange || shot) return;
+    try {
+      const saved = loadSession(id);
+      const next = await setMicChange(id, {
+        identity: identityRef.current,
+        on: false,
+        guestSecret: isHost ? undefined : saved?.guestSecret,
+      });
+      setStudio((prev) => mergeStudio(prev, next, prev?.viewerRole ?? "guest"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("errMicChange"));
+    }
+  }
+
   async function promote(identity: string, on: boolean) {
     if (!isHost) return;
     if (shot) {
@@ -1672,6 +1796,7 @@ export function Studio() {
                       label={p.info.name}
                       local={p.participant instanceof LocalParticipant}
                       talkback={talkbackControls(p.info.identity, p.info.name)}
+                      monitor={isHost}
                       onHover={(inside) => {
                         hoverTalkbackRef.current = inside && p.info.identity !== identityRef.current ? p.info.identity : null;
                       }}
@@ -1690,6 +1815,7 @@ export function Studio() {
                   label={p.info.name}
                   local={p.participant instanceof LocalParticipant}
                   talkback={talkbackControls(p.info.identity, p.info.name)}
+                  monitor={isHost}
                   onHover={(inside) => {
                     hoverTalkbackRef.current = inside && p.info.identity !== identityRef.current ? p.info.identity : null;
                   }}
@@ -1721,6 +1847,38 @@ export function Studio() {
               <p className="talkback-hear" role="status">
                 {t("talkbackHearing")}
               </p>
+            ) : null}
+            {showMicPicker ? (
+              <div className="mic-change-ask" role="dialog" aria-label={t("micChangeAsk")}>
+                <p>{t("micChangeAsk")}</p>
+                <label>
+                  {t("guestMicrophone")}
+                  <select value={pickerMicId} onChange={(e) => setPickerMicId(e.target.value)}>
+                    {(micDevices.mics.length ? micDevices.mics : [{ deviceId: "", label: t("guestDefaultMic") }]).map((d) => (
+                      <option key={d.deviceId || "default"} value={d.deviceId}>
+                        {d.label || t("guestDefaultMic")}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button className="btn ghost" type="button" disabled={micChangeBusy} onClick={() => void onPickMic()}>
+                  {t("micChangeUse")}
+                </button>
+                <button className="btn quiet" type="button" disabled={micChangeBusy} onClick={() => void onKeepMic()}>
+                  {t("micChangeKeep")}
+                </button>
+              </div>
+            ) : null}
+            {isHost ? (
+              <MicAlerts
+                people={(studio.participants.length ? studio.participants : stagePeople.map((p) => p.info)).map((info) => ({
+                  identity: info.identity,
+                  name: info.name,
+                  participant: peers.find((peer) => peer.identity === info.identity),
+                }))}
+                requested={new Set((studio.micChangeRequests ?? []).map((row) => row.to))}
+                onChangeMic={(identity) => void onChangeMic(identity)}
+              />
             ) : null}
             {isHost ? (
               <div className="seg" role="group" aria-label={t("layout")}>
@@ -1865,6 +2023,9 @@ export function Studio() {
                 </div>
               </div>
               <span className="n">{p.name}</span>
+              {isHost ? (
+                <TileAudioStatus participant={peers.find((peer) => peer.identity === p.identity)} compact name={p.name} />
+              ) : null}
               {isHost ? (
                 <>
                   <button className="act" type="button" aria-label={t("addNamedToStage", { name: p.name })} onClick={() => void promote(p.identity, true)}>

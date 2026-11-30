@@ -789,6 +789,22 @@ async function storedStagePublish(env: Env, studioId: string, identity: string):
   return person ? person.onStage : null;
 }
 
+app.post("/api/studios/:id/talkback", async (c) => {
+  const id = c.req.param("id");
+  const sess = await loadSession(c);
+  attachSessionCookie(c, sess?.cookie);
+  const host = await hostAuth(c.env, id, sess?.account);
+  if (!host) return c.json({ error: "host access required" }, 403);
+  const body = (await c.req.json().catch(() => ({}))) as { identity?: string; on?: boolean };
+  const res = await doAction(c.env, id, "talkback", {
+    identity: body.identity,
+    on: body.on,
+    from: host.identity,
+    hostKey: host.hostKey,
+  });
+  return new Response(res.body, { status: res.status, headers: res.headers });
+});
+
 app.post("/api/studios/:id/stage", async (c) => {
   const id = c.req.param("id");
   const sess = await loadSession(c);

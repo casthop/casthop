@@ -10,7 +10,7 @@ import {
   VideoPresets,
 } from "livekit-client";
 import { Film, Link, Mic, MicOff, MonitorUp, Pause, Play, Square, Video, VideoOff, X } from "lucide-react";
-import { MediaTile, VideoTile } from "../components/VideoTile";
+import { MediaTile, TalkbackHoldButton, VideoTile } from "../components/VideoTile";
 import { LanguageSwitcher, useI18n, type MessageKey } from "../i18n";
 import {
   createClip,
@@ -34,6 +34,7 @@ import {
   setLive,
   setSeparateRecordings,
   setStage,
+  setTalkback,
   sendCaption,
   captionsDownloadPath,
   isoDownloadPath,
@@ -62,6 +63,15 @@ import { loadSession, saveSession } from "../lib/session";
 import { canConnectToStudio } from "../lib/studio-entry";
 import { SHOT_LIVE_MS, shotFromUrl, shotStudio } from "../lib/studio-shot";
 import { IsoRecorder } from "../lib/iso-recorder";
+import {
+  TALKBACK_TRACK_NAME,
+  isTalkbackName,
+  muteTracks,
+  restoreTracks,
+  shouldHearTalkback,
+  talkbackHoldAborted,
+  talkbackSubscribePermissions,
+} from "../lib/talkback";
 import { CAPTION_SHOW_MS } from "../../worker/captions";
 import { seg } from "../lib/path-segment";
 import { guestSocketProtocols, isHostIdentity } from "../../worker/security";
@@ -90,6 +100,19 @@ function formatLive(ms: number): string {
   const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
   const ss = String(s % 60).padStart(2, "0");
   return `${hh}:${mm}:${ss}`;
+}
+
+function applyTalkbackSubscribePermissions(lk: Room, listener: string | null): void {
+  if (!listener) {
+    lk.localParticipant.setTrackSubscriptionPermissions(true);
+    return;
+  }
+  const programSids = [...lk.localParticipant.trackPublications.values()]
+    .filter((pub) => pub.trackSid && !isTalkbackName(pub.trackName))
+    .map((pub) => pub.trackSid);
+  const others = [...lk.remoteParticipants.values()].map((p) => p.identity);
+  const next = talkbackSubscribePermissions(listener, others, programSids);
+  lk.localParticipant.setTrackSubscriptionPermissions(next.allParticipantsAllowed, next.permissions);
 }
 
 function LayoutIcon({ id }: { id: LayoutId }) {
@@ -237,6 +260,15 @@ export function Studio() {
   const [denoiseBusy, setDenoiseBusy] = useState(false);
   const originalVideoRef = useRef<MediaStreamTrack | null>(null);
   const originalAudioRef = useRef<MediaStreamTrack | null>(null);
+  const talkbackGenRef = useRef(0);
+  const talkbackTargetRef = useRef<string | null>(null);
+  const hoverTalkbackRef = useRef<string | null>(null);
+  const talkbackMediaRef = useRef<{
+    clone: MediaStreamTrack;
+    extra: MediaStream | null;
+    muted: Array<{ track: MediaStreamTrack; enabled: boolean }>;
+  } | null>(null);
+  const [talkbackTarget, setTalkbackTarget] = useState<string | null>(null);
   const denoiseHandleRef = useRef<PipelineHandle | null>(null);
   const blurHandleRef = useRef<CameraBlurHandle | null>(null);
   const mediaClipRef = useRef<MediaClipHandle | null>(null);
@@ -267,6 +299,12 @@ export function Studio() {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(t);
   }, []);
+
+  useEffect(() => {
+    talkbackGenRef.current += 1;
+    talkbackTargetRef.current = null;
+    setTalkbackTarget(null);
+  }, [id]);
 
   useEffect(() => {
     if (shot) return;
@@ -625,6 +663,124 @@ export function Studio() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [studio, shot, clipping]);
+
+  useEffect(() => {
+    function typing(el: EventTarget | null): boolean {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+    }
+    function onDown(e: KeyboardEvent) {
+      if (e.key !== "t" && e.key !== "T") return;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (typing(e.target)) return;
+      if (!isHost || shot) return;
+      const identity = hoverTalkbackRef.current;
+      if (!identity) return;
+      e.preventDefault();
+      void startTalkback(identity);
+    }
+    function onUp(e: KeyboardEvent) {
+      if (e.key !== "t" && e.key !== "T") return;
+      if (typing(e.target)) return;
+      void stopTalkback();
+    }
+    window.addEventListener("keydown", onDown);
+    window.addEventListener("keyup", onUp);
+    return () => {
+      window.removeEventListener("keydown", onDown);
+      window.removeEventListener("keyup", onUp);
+    };
+  }, [isHost, shot, id, room]);
+
+  useEffect(() => {
+    const from = studio?.talkback?.from;
+    if (!talkbackMediaRef.current) return;
+    if (from && from !== identityRef.current) {
+      talkbackGenRef.current += 1;
+      talkbackTargetRef.current = null;
+      setTalkbackTarget(null);
+      void stopTalkbackMedia();
+    }
+  }, [studio?.talkback?.from]);
+
+  useEffect(() => {
+    if (!room) return;
+    const els: HTMLMediaElement[] = [];
+    const sync = () => {
+      const talkback = studio?.talkback ?? null;
+      const mine = identityRef.current;
+      for (const participant of room.remoteParticipants.values()) {
+        for (const pub of participant.trackPublications.values()) {
+          if (!isTalkbackName(pub.trackName)) continue;
+          const hear = shouldHearTalkback(talkback, mine, participant.identity);
+          if (!hear) {
+            pub.track?.detach().forEach((el) => el.remove());
+            if (pub.isSubscribed) pub.setSubscribed(false);
+            continue;
+          }
+          if (!pub.isSubscribed) pub.setSubscribed(true);
+          const track = pub.audioTrack;
+          if (!track || track.attachedElements.length) continue;
+          const el = track.attach() as HTMLMediaElement;
+          el.autoplay = true;
+          (el as HTMLAudioElement).volume = 1;
+          el.style.position = "absolute";
+          el.style.width = "0";
+          el.style.height = "0";
+          document.body.appendChild(el);
+          els.push(el);
+          void el.play().catch(() => undefined);
+        }
+      }
+    };
+    sync();
+    room.on(RoomEvent.TrackPublished, sync);
+    room.on(RoomEvent.TrackSubscribed, sync);
+    room.on(RoomEvent.TrackUnsubscribed, sync);
+    room.on(RoomEvent.ParticipantConnected, sync);
+    room.on(RoomEvent.ParticipantDisconnected, sync);
+    return () => {
+      room.off(RoomEvent.TrackPublished, sync);
+      room.off(RoomEvent.TrackSubscribed, sync);
+      room.off(RoomEvent.TrackUnsubscribed, sync);
+      room.off(RoomEvent.ParticipantConnected, sync);
+      room.off(RoomEvent.ParticipantDisconnected, sync);
+      for (const el of els) el.remove();
+    };
+  }, [room, studio?.talkback?.from, studio?.talkback?.to]);
+
+  useEffect(() => {
+    if (!room || !isHost) return;
+    if (!talkbackTarget) {
+      applyTalkbackSubscribePermissions(room, null);
+      return;
+    }
+    const apply = () => applyTalkbackSubscribePermissions(room, talkbackTarget);
+    apply();
+    room.on(RoomEvent.ParticipantConnected, apply);
+    room.on(RoomEvent.ParticipantDisconnected, apply);
+    room.on(RoomEvent.LocalTrackPublished, apply);
+    room.on(RoomEvent.LocalTrackUnpublished, apply);
+    return () => {
+      room.off(RoomEvent.ParticipantConnected, apply);
+      room.off(RoomEvent.ParticipantDisconnected, apply);
+      room.off(RoomEvent.LocalTrackPublished, apply);
+      room.off(RoomEvent.LocalTrackUnpublished, apply);
+    };
+  }, [room, isHost, talkbackTarget]);
+
+  useEffect(() => {
+    return () => {
+      talkbackGenRef.current += 1;
+      const media = talkbackMediaRef.current;
+      talkbackMediaRef.current = null;
+      if (!media) return;
+      restoreTracks(media.muted);
+      media.clone.stop();
+      media.extra?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
 
   useEffect(() => {
     if (!goLiveOpen) return;
@@ -1152,6 +1308,127 @@ export function Studio() {
     }
   }
 
+  async function stopTalkbackMedia() {
+    const media = talkbackMediaRef.current;
+    talkbackMediaRef.current = null;
+    if (!media) return;
+    const lk = room;
+    if (lk) {
+      applyTalkbackSubscribePermissions(lk, null);
+      for (const pub of lk.localParticipant.audioTrackPublications.values()) {
+        if (pub.trackName === TALKBACK_TRACK_NAME && pub.track) {
+          try {
+            await lk.localParticipant.unpublishTrack(pub.track);
+          } catch {
+            /* already gone */
+          }
+        }
+      }
+    }
+    restoreTracks(media.muted);
+    media.clone.stop();
+    media.extra?.getTracks().forEach((track) => track.stop());
+  }
+
+  async function startTalkback(identity: string) {
+    if (!isHost || shot || identity === identityRef.current) return;
+    if (talkbackTargetRef.current === identity) return;
+    const gen = ++talkbackGenRef.current;
+    await stopTalkbackMedia();
+    talkbackTargetRef.current = identity;
+    setTalkbackTarget(identity);
+    try {
+      const saved = await setTalkback(id, identity, true);
+      if (talkbackHoldAborted(gen, talkbackGenRef.current)) {
+        try {
+          await setTalkback(id, identity, false);
+        } catch {
+          /* already ended */
+        }
+        return;
+      }
+      setStudio((prev) => mergeStudio(prev, saved, prev?.viewerRole ?? "guest"));
+      const lk = room;
+      if (!lk) return;
+      let source =
+        originalAudioRef.current ??
+        lk.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack ??
+        null;
+      let extra: MediaStream | null = null;
+      if (!source || source.readyState !== "live") {
+        extra = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        source = extra.getAudioTracks()[0] ?? null;
+      }
+      if (talkbackHoldAborted(gen, talkbackGenRef.current)) {
+        extra?.getTracks().forEach((track) => track.stop());
+        try {
+          await setTalkback(id, identity, false);
+        } catch {
+          /* already ended */
+        }
+        return;
+      }
+      if (!source) throw new Error(t("errTalkback"));
+      const clone = source.clone();
+      const published =
+        lk.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack ?? null;
+      const muted = muteTracks([originalAudioRef.current, published]);
+      talkbackMediaRef.current = { clone, extra, muted };
+      applyTalkbackSubscribePermissions(lk, identity);
+      await lk.localParticipant.publishTrack(clone, {
+        name: TALKBACK_TRACK_NAME,
+        source: Track.Source.Unknown,
+        dtx: true,
+      });
+      applyTalkbackSubscribePermissions(lk, identity);
+    } catch (err) {
+      if (talkbackHoldAborted(gen, talkbackGenRef.current)) {
+        try {
+          await setTalkback(id, identity, false);
+        } catch {
+          /* already ended */
+        }
+        return;
+      }
+      await stopTalkbackMedia();
+      talkbackTargetRef.current = null;
+      setTalkbackTarget(null);
+      setError(err instanceof Error ? err.message : t("errTalkback"));
+      try {
+        await setTalkback(id, identity, false);
+      } catch {
+        /* already failed */
+      }
+    }
+  }
+
+  async function stopTalkback() {
+    const target = talkbackTargetRef.current;
+    if (!target) return;
+    talkbackGenRef.current += 1;
+    talkbackTargetRef.current = null;
+    setTalkbackTarget(null);
+    await stopTalkbackMedia();
+    if (shot) return;
+    try {
+      const saved = await setTalkback(id, target, false);
+      setStudio((prev) => mergeStudio(prev, saved, prev?.viewerRole ?? "guest"));
+    } catch {
+      /* local side already stopped */
+    }
+  }
+
+  function talkbackControls(identity: string, name: string) {
+    if (!isHost || shot || identity === identityRef.current) return undefined;
+    return {
+      pressed: talkbackTarget === identity,
+      label: t("talkbackHoldHint", { name }),
+      text: t("talkback"),
+      onHold: () => void startTalkback(identity),
+      onRelease: () => void stopTalkback(),
+    };
+  }
+
   async function promote(identity: string, on: boolean) {
     if (!isHost) return;
     if (shot) {
@@ -1394,6 +1671,10 @@ export function Studio() {
                       participant={p.participant}
                       label={p.info.name}
                       local={p.participant instanceof LocalParticipant}
+                      talkback={talkbackControls(p.info.identity, p.info.name)}
+                      onHover={(inside) => {
+                        hoverTalkbackRef.current = inside && p.info.identity !== identityRef.current ? p.info.identity : null;
+                      }}
                     />
                   ))}
                 </div>
@@ -1408,6 +1689,10 @@ export function Studio() {
                   participant={p.participant}
                   label={p.info.name}
                   local={p.participant instanceof LocalParticipant}
+                  talkback={talkbackControls(p.info.identity, p.info.name)}
+                  onHover={(inside) => {
+                    hoverTalkbackRef.current = inside && p.info.identity !== identityRef.current ? p.info.identity : null;
+                  }}
                 />
               ))
             )}
@@ -1432,6 +1717,11 @@ export function Studio() {
 
         <div className="row">
           <div>
+            {studio.talkback?.to === identityRef.current ? (
+              <p className="talkback-hear" role="status">
+                {t("talkbackHearing")}
+              </p>
+            ) : null}
             {isHost ? (
               <div className="seg" role="group" aria-label={t("layout")}>
                 {(
@@ -1558,7 +1848,16 @@ export function Studio() {
         <div className="back">
           <span className="lbl">{t("backstage")}</span>
           {waiting.map((p) => (
-            <div className="gchip" key={p.identity}>
+            <div
+              className="gchip"
+              key={p.identity}
+              onPointerEnter={() => {
+                hoverTalkbackRef.current = p.identity !== identityRef.current ? p.identity : null;
+              }}
+              onPointerLeave={() => {
+                if (hoverTalkbackRef.current === p.identity) hoverTalkbackRef.current = null;
+              }}
+            >
               <div className={`thumb ${tileTone(2)}`}>
                 <div className="person">
                   <div className="head" />
@@ -1567,9 +1866,22 @@ export function Studio() {
               </div>
               <span className="n">{p.name}</span>
               {isHost ? (
-                <button className="act" type="button" aria-label={t("addNamedToStage", { name: p.name })} onClick={() => void promote(p.identity, true)}>
-                  {t("addToStage")}
-                </button>
+                <>
+                  <button className="act" type="button" aria-label={t("addNamedToStage", { name: p.name })} onClick={() => void promote(p.identity, true)}>
+                    {t("addToStage")}
+                  </button>
+                  {talkbackControls(p.identity, p.name) ? (
+                    <TalkbackHoldButton
+                      className="act"
+                      label={t("talkbackHoldHint", { name: p.name })}
+                      pressed={talkbackTarget === p.identity}
+                      onHold={() => void startTalkback(p.identity)}
+                      onRelease={() => void stopTalkback()}
+                    >
+                      {t("talkback")}
+                    </TalkbackHoldButton>
+                  ) : null}
+                </>
               ) : null}
             </div>
           ))}
@@ -2513,6 +2825,7 @@ function localIsoStreams(
   const camera = new MediaStream();
   const video =
     originalVideo ?? room.localParticipant.getTrackPublication(Track.Source.Camera)?.track?.mediaStreamTrack ?? null;
+  // Talkback is a named clone; ISO records this program mic only.
   const audio =
     originalAudio ?? room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack ?? null;
   if (video && video.readyState === "live") camera.addTrack(video);

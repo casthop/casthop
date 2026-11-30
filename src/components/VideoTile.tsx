@@ -27,6 +27,64 @@ function videoPublication(
   return screen?.track ? screen : cam;
 }
 
+export function TalkbackHoldButton({
+  label,
+  pressed,
+  onHold,
+  onRelease,
+  className,
+  children,
+}: {
+  label: string;
+  pressed: boolean;
+  onHold: () => void;
+  onRelease: () => void;
+  className?: string;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        // Real pointers keep capture so release still fires if the cursor leaves the button.
+        // Synthesized pointerdown (tests, some AT) has no active pointer id.
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* no capture; pointerup / keyup still end talkback */
+        }
+        onHold();
+      }}
+      onPointerUp={onRelease}
+      onPointerCancel={onRelease}
+      onLostPointerCapture={onRelease}
+      onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        if (e.repeat) return;
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          onHold();
+        }
+      }}
+      onKeyUp={(e) => {
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          onRelease();
+        }
+      }}
+      onBlur={onRelease}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function VideoTile({
   participant,
   label,
@@ -35,6 +93,8 @@ export function VideoTile({
   tone,
   booth,
   prefer,
+  talkback,
+  onHover,
 }: {
   participant?: Participant;
   label: string;
@@ -43,6 +103,8 @@ export function VideoTile({
   tone?: "cam1" | "cam2" | "cam3";
   booth?: boolean;
   prefer?: "camera" | "screen";
+  talkback?: { pressed: boolean; label: string; text: string; onHold: () => void; onRelease: () => void };
+  onHover?: (inside: boolean) => void;
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLVideoElement>(null);
@@ -85,7 +147,11 @@ export function VideoTile({
   }, [participant, prefer]);
 
   return (
-    <div className={["tile", tone, booth ? "booth" : ""].filter(Boolean).join(" ")}>
+    <div
+      className={["tile", tone, booth ? "booth" : ""].filter(Boolean).join(" ")}
+      onPointerEnter={() => onHover?.(true)}
+      onPointerLeave={() => onHover?.(false)}
+    >
       <video ref={ref} autoPlay playsInline muted={local || muted} aria-label={label} />
       {!tile.hasVideo && booth ? (
         <div className="person" aria-hidden="true">
@@ -102,6 +168,17 @@ export function VideoTile({
         </div>
       ) : null}
       <span className={booth ? "name" : "tag"}>{label}</span>
+      {talkback ? (
+        <TalkbackHoldButton
+          className="talkback-btn"
+          label={talkback.label}
+          pressed={talkback.pressed}
+          onHold={talkback.onHold}
+          onRelease={talkback.onRelease}
+        >
+          {talkback.text}
+        </TalkbackHoldButton>
+      ) : null}
       {booth && tile.micOff ? (
         <span className="muted" title={t("micOff")}>
           <svg className="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

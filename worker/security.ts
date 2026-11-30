@@ -5,6 +5,8 @@ import { destAspectOf, type DestAspect, type Destination, type DestStatus, type 
 export const DEV_API_KEY = "devkey";
 export const DEV_API_SECRET = "casthop_dev_secret_not_for_production_use_32b";
 export const HOST_IDENTITY = "host";
+/** LiveKit track name for private producer IFB. Not camera/mic, so the mix can skip it. */
+export const TALKBACK_TRACK_NAME = "talkback";
 export const MAX_PARTICIPANTS = 64;
 export const SESSION_COOKIE = "casthop_session";
 export const OAUTH_COOKIE = "casthop_oauth";
@@ -194,6 +196,7 @@ export function publicState(state: StudioState, opts: { includeUrls: boolean }):
     bannerSubtitle: state.bannerSubtitle,
     destinations: publicDestinations(state.destinations, opts.includeUrls),
     participants: state.participants,
+    talkback: state.talkback ?? null,
     chat: state.chat,
     pinnedChat: state.pinnedChat ?? null,
     captions: state.captions ?? defaultCaptions(),

@@ -77,6 +77,18 @@ describe("guest invite and stage", { session: "host" }, () => {
     await guest.getByText("You are on stage").waitFor({ timeout: 30_000 });
     await expectStageVideo(hostPage(), "Host");
     await expectStageVideo(hostPage(), "Ada");
+
+    const talk = hostPage().getByRole("button", { name: "Hold to talk to Ada (T)" });
+    await talk.waitFor({ timeout: 15_000 });
+    await expect(screen.getByRole("button", "Hold to talk to Ada (T)")).toBeVisible();
+    await talk.hover();
+    await hostPage().mouse.down();
+    await guest.getByText("Producer is talking").waitFor({ timeout: 15_000 });
+    if ((await guest.getByRole("button", { name: "Hold to talk to Ada (T)" }).count()) > 0) {
+      throw new Error("guest can start talkback");
+    }
+    await hostPage().mouse.up();
+    await guest.getByText("Producer is talking").waitFor({ state: "hidden", timeout: 15_000 });
   });
 
   test("adding a guest to stage before they connect still shows their video", async ({ app, screen, studio }) => {

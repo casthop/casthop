@@ -20,7 +20,10 @@ const egressStartBodies: string[] = [];
 let egressStops = 0;
 let mailWebhookStatus = 503;
 const livekitRemoved: string[] = [];
-const publishUpdates: { identity?: string; permission?: { can_publish?: boolean } }[] = [];
+const publishUpdates: { identity?: string; permission?: { can_publish?: boolean; can_publish_sources?: number[] } }[] = [];
+const livekitSubscriptions: { identity?: string; track_sids?: string[]; subscribe?: boolean }[] = [];
+const livekitMutes: { identity?: string; track_sid?: string; muted?: boolean }[] = [];
+let listedParticipants: unknown[] = [{ identity: "host" }];
 const realFetch = globalThis.fetch;
 let githubEmails: { email: string; primary?: boolean; verified?: boolean }[] = [
   { email: "octo@example.com", primary: true, verified: true },
@@ -192,7 +195,15 @@ before(() => {
       return new Response("{}", { status: 200 });
     }
     if (url.includes("ListParticipants")) {
-      return new Response(JSON.stringify({ participants: [{ identity: "host" }] }), { status: 200 });
+      return new Response(JSON.stringify({ participants: listedParticipants }), { status: 200 });
+    }
+    if (url.includes("UpdateSubscriptions")) {
+      if (typeof init?.body === "string") livekitSubscriptions.push(JSON.parse(init.body) as (typeof livekitSubscriptions)[number]);
+      return new Response("{}", { status: 200 });
+    }
+    if (url.includes("MutePublishedTrack")) {
+      if (typeof init?.body === "string") livekitMutes.push(JSON.parse(init.body) as (typeof livekitMutes)[number]);
+      return new Response("{}", { status: 200 });
     }
     if (url.includes("RemoveParticipant")) {
       const raw = typeof init?.body === "string" ? init.body : "";
@@ -321,6 +332,7 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
   assert.equal(guestJwt.sub, guestMint.identity);
   assert.equal(guestJwt.video.canPublish, false);
   assert.equal(guestJwt.video.roomAdmin, false);
+  assert.equal(guestJwt.video.canPublishSources, undefined);
   assert.equal(guestMint.expiresIn, GUEST_TOKEN_TTL_SEC);
   assertTtl(guestMint.token, GUEST_TOKEN_TTL_SEC);
 
@@ -339,6 +351,7 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
   const hostJwt = jwtPayload(hostMint.token);
   assert.equal(hostJwt.video.canPublish, true);
   assert.equal(hostJwt.video.roomAdmin, true);
+  assert.equal(hostJwt.video.canPublishSources, undefined);
   assert.equal(hostMint.expiresIn, HOST_TOKEN_TTL_SEC);
   assertTtl(hostMint.token, HOST_TOKEN_TTL_SEC);
 
@@ -474,6 +487,7 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
           assert.equal(s.destinations[0]?.aspect, "landscape");
           assert.equal(s.viewerRole, "guest");
         }
+        assert.equal(s.talkback, null);
       },
     },
     {
@@ -511,6 +525,18 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
       path: `/api/studios/${id}/stage`,
       init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ identity: guestMint.identity, on: true }) },
       expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+    },
+    {
+      name: "POST talkback",
+      path: `/api/studios/${id}/talkback`,
+      init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ identity: guestMint.identity, on: true }) },
+      expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+      check: (who, body) => {
+        if (who !== "owner" && who !== "cohost") return;
+        const s = body as PublicStudio;
+        assert.equal(s.talkback?.to, guestMint.identity);
+        assert.ok(s.talkback?.from);
+      },
     },
     {
       name: "POST layout",
@@ -890,6 +916,104 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
   assert.ok(egressStarts >= startsBefore);
 });
 
+test("only a host or co-host can start talkback, and it ends when the listener leaves", async () => {
+  const env = makeEnv();
+  const ownerCookie = await signIn(env, "talkback-owner@example.com");
+  const { id } = await createStudio(env, ownerCookie);
+  const guest = await json<{ identity: string }>(
+    await app.request(
+      `https://casthop.test/api/studios/${id}/token`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Ada", role: "guest" }) },
+      env,
+    ),
+  );
+  const talk = (cookie: string, body: { identity: string; on: boolean }) =>
+    app.request(
+      `https://casthop.test/api/studios/${id}/talkback`,
+      { method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie }, body: JSON.stringify(body) },
+      env,
+    );
+
+  assert.equal((await talk("", { identity: guest.identity, on: true })).status, 403);
+  const started = await talk(ownerCookie, { identity: guest.identity, on: true });
+  assert.equal(started.status, 200, await started.clone().text());
+  assert.deepEqual((await json<PublicStudio>(started)).talkback, { from: HOST_IDENTITY, to: guest.identity });
+  assert.equal((await talk(ownerCookie, { identity: HOST_IDENTITY, on: true })).status, 400);
+  assert.equal((await talk(ownerCookie, { identity: "g-missing", on: true })).status, 404);
+
+  listedParticipants = [
+    {
+      identity: HOST_IDENTITY,
+      tracks: [
+        { sid: "TR_mic", name: "microphone" },
+        { sid: "TR_tb", name: "talkback" },
+      ],
+    },
+    { identity: guest.identity },
+    { identity: "g-other" },
+  ];
+  livekitSubscriptions.length = 0;
+  const published = JSON.stringify({
+    event: "track_published",
+    room: { name: id },
+    participant: { identity: HOST_IDENTITY },
+    track: { sid: "TR_tb", name: "talkback" },
+  });
+  const publishedRes = await app.request(
+    "https://casthop.test/api/livekit/webhook",
+    { method: "POST", headers: { Authorization: await signLivekitWebhook(env, published) }, body: published },
+    env,
+  );
+  assert.equal(publishedRes.status, 200, await publishedRes.clone().text());
+  assert.equal(
+    livekitSubscriptions.some((s) => s.identity === guest.identity && s.subscribe === true && s.track_sids?.[0] === "TR_tb"),
+    true,
+  );
+  assert.equal(
+    livekitSubscriptions.some((s) => s.identity === "g-other" && s.subscribe === false),
+    true,
+  );
+
+  livekitMutes.length = 0;
+  const rogue = JSON.stringify({
+    event: "track_published",
+    room: { name: id },
+    participant: { identity: guest.identity },
+    track: { sid: "TR_fake", name: "talkback" },
+  });
+  const rogueRes = await app.request(
+    "https://casthop.test/api/livekit/webhook",
+    { method: "POST", headers: { Authorization: await signLivekitWebhook(env, rogue) }, body: rogue },
+    env,
+  );
+  assert.equal(rogueRes.status, 200, await rogueRes.clone().text());
+  assert.equal(
+    livekitMutes.some((m) => m.identity === guest.identity && m.track_sid === "TR_fake" && m.muted === true),
+    true,
+  );
+
+  const leave = JSON.stringify({
+    event: "participant_left",
+    room: { name: id },
+    participant: { identity: guest.identity },
+  });
+  const webhook = await app.request(
+    "https://casthop.test/api/livekit/webhook",
+    { method: "POST", headers: { Authorization: await signLivekitWebhook(env, leave) }, body: leave },
+    env,
+  );
+  assert.equal(webhook.status, 200, await webhook.clone().text());
+  const after = await json<PublicStudio>(await app.request(`https://casthop.test/api/studios/${id}`, {}, env));
+  assert.equal(after.talkback, null);
+
+  const again = await talk(ownerCookie, { identity: guest.identity, on: true });
+  assert.equal(again.status, 200);
+  const stopped = await talk(ownerCookie, { identity: guest.identity, on: false });
+  assert.equal(stopped.status, 200);
+  assert.equal((await json<PublicStudio>(stopped)).talkback, null);
+  listedParticipants = [{ identity: "host" }];
+});
+
 test("H1: guests cannot pick identity, impersonate host, or steal another guest", async () => {
   const env = makeEnv();
   const cookie = await signIn(env, "ada@example.com");
@@ -1001,7 +1125,7 @@ test("H1: guests cannot pick identity, impersonate host, or steal another guest"
     env,
   );
 
-  const onStage = await json<{ identity: string; canPublish: boolean }>(
+  const onStage = await json<{ identity: string; canPublish: boolean; token: string }>(
     await app.request(
       `https://casthop.test/api/studios/${id}/token`,
       {
@@ -1013,6 +1137,7 @@ test("H1: guests cannot pick identity, impersonate host, or steal another guest"
     ),
   );
   assert.equal(onStage.canPublish, true);
+  assert.equal(jwtPayload(onStage.token).video.canPublishSources, undefined);
 });
 
 test("staging a guest who is not in LiveKit yet still records onStage", async () => {

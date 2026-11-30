@@ -118,6 +118,13 @@ export async function mintToken(
 
 export type StageResult = PublicStudio & { warning?: string };
 
+export async function setTalkback(id: string, identity: string, on: boolean) {
+  return api<PublicStudio>(`/api/studios/${seg(id)}/talkback`, {
+    method: "POST",
+    body: JSON.stringify({ identity, on }),
+  });
+}
+
 export async function setStage(id: string, identity: string, on: boolean) {
   return api<StageResult>(`/api/studios/${seg(id)}/stage`, {
     method: "POST",

@@ -43,6 +43,7 @@ import {
   HOST_IDENTITY,
   isHostIdentity,
   isLoopbackUrl,
+  TALKBACK_TRACK_NAME,
   MAX_PARTICIPANTS,
   MAX_STUDIO_SOCKETS,
   MAX_STUDIO_GUEST_SOCKETS_PER_IP,
@@ -70,6 +71,7 @@ import {
   type GuestInviteStore,
 } from "./guest-invites";
 import {
+  enforceTalkbackTracks,
   guestSecretOk,
   listEgressRaw,
   listRoomParticipantsRaw,
@@ -126,6 +128,7 @@ import {
   webhookEventName,
   webhookParticipantCanPublish,
   webhookParticipantIdentity,
+  webhookPublishedTrack,
   webhookRoomName,
 } from "./egress";
 
@@ -265,6 +268,7 @@ export class StudioDurableObject {
           !d.url || isLoopbackUrl(d.url) ? d : { ...d, url: "", enabled: false },
         ),
         participants: [],
+        talkback: null,
         chat: [],
         pinnedChat: null,
         captions: defaultCaptions(),
@@ -386,7 +390,31 @@ export class StudioDurableObject {
       const kicked = new Set(state.kickedIdentities ?? []);
       kicked.add(identity);
       state.kickedIdentities = [...kicked];
+      dropTalkbackIfGone(state);
       await this.putState(state);
+      await this.enforceTalkbackLivekit(state);
+      return json(publicState(state, { includeUrls: true }));
+    }
+
+    if (action === "talkback") {
+      if (!isHost) return json({ error: "host key required" }, 403);
+      const from = asIdentity(body.from);
+      const to = asIdentity(body.identity);
+      const on = Boolean(body.on);
+      if (!from || !isHostIdentity(from)) return json({ error: "host identity required" }, 403);
+      if (!on) {
+        if (!state.talkback || state.talkback.from === from) state.talkback = null;
+        await this.putState(state);
+        await this.enforceTalkbackLivekit(state);
+        return json(publicState(state, { includeUrls: true }));
+      }
+      if (!to || to === from) return json({ error: "identity required" }, 400);
+      if (isComposerIdentity(to)) return json({ error: "identity required" }, 400);
+      const person = state.participants.find((p) => p.identity === to);
+      if (!person) return json({ error: "participant not found" }, 404);
+      state.talkback = { from, to };
+      await this.putState(state);
+      await this.enforceTalkbackLivekit(state);
       return json(publicState(state, { includeUrls: true }));
     }
 
@@ -1035,8 +1063,20 @@ export class StudioDurableObject {
     const room = webhookRoomName(body);
     if (room && room !== state.id) return json({ ok: true, ignored: true });
 
+    if (event === "track_published") {
+      const track = webhookPublishedTrack(body);
+      const latest = (await this.getState()) ?? state;
+      if (track && (track.name === TALKBACK_TRACK_NAME || latest.talkback)) {
+        await this.enforceTalkbackLivekit(latest, track);
+      }
+    }
     if (event === "participant_joined") {
       await this.enforceGrants(webhookParticipantIdentity(body), webhookParticipantCanPublish(body));
+      const latest = (await this.getState()) ?? state;
+      if (latest.talkback) await this.enforceTalkbackLivekit(latest);
+    }
+    if (event === "participant_left") {
+      await this.endTalkbackIfIdentity(webhookParticipantIdentity(body));
     }
     if (event === "participant_left" || event === "participant_joined" || event === "room_finished") {
       await this.watchPresence(state, event === "room_finished");
@@ -2074,6 +2114,26 @@ export class StudioDurableObject {
     state.participants = state.participants.filter(
       (p) => p.role === "host" || p.onStage || now - p.joinedAt < GUEST_STALE_MS,
     );
+    dropTalkbackIfGone(state);
+  }
+
+  private async endTalkbackIfIdentity(identity: string): Promise<void> {
+    if (!identity) return;
+    const state = await this.getState();
+    if (!state?.talkback) return;
+    if (state.talkback.from !== identity && state.talkback.to !== identity) return;
+    state.talkback = null;
+    await this.putState(state);
+    await this.enforceTalkbackLivekit(state);
+  }
+
+  private async enforceTalkbackLivekit(state: StudioState, extra?: ReturnType<typeof webhookPublishedTrack>): Promise<void> {
+    const latest = (await this.getState()) ?? state;
+    try {
+      await enforceTalkbackTracks(this.env, latest.id, latest.talkback ?? null, extra);
+    } catch (err) {
+      console.warn("talkback livekit", err);
+    }
   }
 
   private allowChat(key: string): boolean {
@@ -2169,6 +2229,13 @@ function allowHit(hits: Map<string, { n: number; t: number }>, key: string, max:
   row.n += 1;
   hits.set(key, row);
   return row.n <= max;
+}
+
+function dropTalkbackIfGone(state: StudioState): void {
+  const tb = state.talkback;
+  if (!tb) return;
+  const ids = new Set(state.participants.map((p) => p.identity));
+  if (!ids.has(tb.from) || !ids.has(tb.to)) state.talkback = null;
 }
 
 /** Platform chat runs only while live. A failed studio stays quiet until a host retries or ends it. */

@@ -6,6 +6,7 @@ User-facing changes, grouped by tagged release.
 
 ### Added
 
+- Hosts and co-hosts can hold Talk on a person's tile (or T while hovering it) to talk privately to that one person. LiveKit only lets that person subscribe; a guest cannot publish a talkback track. The audio stays off the program mix, stream, recordings, clips, and 9:16 output. The listener sees “Producer is talking” until the button is released.
 - Hosts can issue a one-time guest link from Invite guest. It expires (24 hours by default, or 1 hour / 7 days), can be revoked, and cannot be reused by anyone else after that guest joins. The same guest can reconnect. The usual reusable link stays on unless the host turns it off.
 - Hosts can play an MP4 or WebM on stage from a local file. Decode stays in the browser (`<video>` + `captureStream`), not screen share, so the clip is a real tile in the 16:9 and 9:16 mix with play, pause, and stop. Audio goes into the program at a reduced level.
 - Guest join checks camera, microphone, and connection before backstage. Each row shows ok or a problem; guests can still join. A virtual mic (Voicemod, VB-Audio/VB-Cable, BlackHole, Krisp, NVIDIA Broadcast) gets a short hint to pick the real one.

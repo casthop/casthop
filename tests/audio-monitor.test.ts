@@ -127,6 +127,16 @@ test("commitMicOriginal restores the old track if the swap fails", () => {
   assert.deepEqual(stopped, ["new"]);
 });
 
+test("studio stops the old mic only after replaceTrack, and restores on error", () => {
+  const studio = readFileSync(new URL("../src/pages/Studio.tsx", import.meta.url), "utf8");
+  const apply = studio.slice(studio.indexOf("async function applyMicDevice"), studio.indexOf("async function onChangeMic"));
+  const swapAt = apply.indexOf("originalAudioRef.current = raw;");
+  const replaceAt = apply.indexOf("await local.replaceTrack");
+  const stopOldAt = apply.indexOf("commitMicOriginal(true, raw, prevOriginal)");
+  assert.ok(swapAt >= 0 && replaceAt > swapAt && stopOldAt > replaceAt);
+  assert.match(apply, /originalAudioRef\.current = commitMicOriginal\(false, raw, prevOriginal\)/);
+});
+
 test("studio audio monitor is not used by the compositor page", () => {
   const egress = readFileSync(new URL("../src/pages/EgressTemplate.tsx", import.meta.url), "utf8");
   assert.equal(egress.includes("AudioMonitor"), false);

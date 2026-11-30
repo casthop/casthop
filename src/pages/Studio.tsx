@@ -1460,45 +1460,41 @@ export function Studio() {
     const raw = stream.getAudioTracks()[0];
     if (!raw) throw new Error(t("errMicChange"));
     const prevOriginal = originalAudioRef.current;
-    let settled = false;
-    const keep = (ok: boolean) => {
-      if (settled) return;
-      settled = true;
-      originalAudioRef.current = commitMicOriginal(ok, raw, prevOriginal);
-      if (!ok) return;
-      const saved = loadSession(id);
-      if (saved) saveSession({ ...saved, micId: deviceId || raw.getSettings().deviceId || saved.micId });
-    };
+    originalAudioRef.current = raw;
     const local = room?.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
-    if (!local) {
-      keep(true);
-      return;
-    }
     let pipeline: PipelineHandle | undefined;
     try {
-      if (fxBackendForDenoise(denoiseOn) === "off") {
-        await local.replaceTrack(raw, { userProvidedTrack: true });
-        keep(true);
-        denoiseHandleRef.current?.close();
-        denoiseHandleRef.current = null;
-        return;
+      if (local) {
+        if (fxBackendForDenoise(denoiseOn) === "off") {
+          await local.replaceTrack(raw, { userProvidedTrack: true });
+        } else {
+          pipeline = await processWithPipeline(new MediaStream([raw]), fxBackendForDenoise(true));
+          const track = pipeline.stream.getAudioTracks()[0];
+          if (!track) {
+            pipeline.close();
+            throw new Error(t("errMicChange"));
+          }
+          await local.replaceTrack(track, { userProvidedTrack: true });
+        }
       }
-      pipeline = await processWithPipeline(new MediaStream([raw]), fxBackendForDenoise(true));
-      const track = pipeline.stream.getAudioTracks()[0];
-      if (!track) {
-        pipeline.close();
-        throw new Error(t("errMicChange"));
-      }
-      await local.replaceTrack(track, { userProvidedTrack: true });
-      keep(true);
-      const prev = denoiseHandleRef.current;
-      denoiseHandleRef.current = pipeline;
-      prev?.close();
     } catch (err) {
       if (pipeline && denoiseHandleRef.current !== pipeline) pipeline.close();
-      keep(false);
+      originalAudioRef.current = commitMicOriginal(false, raw, prevOriginal);
       throw err;
     }
+    originalAudioRef.current = commitMicOriginal(true, raw, prevOriginal);
+    if (local) {
+      if (fxBackendForDenoise(denoiseOn) === "off") {
+        denoiseHandleRef.current?.close();
+        denoiseHandleRef.current = null;
+      } else if (pipeline) {
+        const prev = denoiseHandleRef.current;
+        denoiseHandleRef.current = pipeline;
+        prev?.close();
+      }
+    }
+    const saved = loadSession(id);
+    if (saved) saveSession({ ...saved, micId: deviceId || raw.getSettings().deviceId || saved.micId });
   }
 
   async function onChangeMic(identity: string) {

@@ -87,7 +87,7 @@ export function micSampleFrom(opts: {
 
 export type StoppableTrack = { stop: () => void };
 
-/** Keep the new raw mic only after publish succeeds; otherwise restore the old one. */
+/** After replaceTrack: stop the old mic. On failure: stop the new raw and return the old one. */
 export function commitMicOriginal<T extends StoppableTrack>(ok: boolean, next: T, prev: T | null): T | null {
   if (ok) {
     if (prev && prev !== next) prev.stop();

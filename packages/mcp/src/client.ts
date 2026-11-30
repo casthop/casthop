@@ -14,13 +14,18 @@ export function loadCasthopEnv(
   if (!token) return { error: "CASTHOP_API_TOKEN is not set" };
   if (!token.startsWith("chp_")) return { error: "CASTHOP_API_TOKEN must be a chp_ token" };
   const raw = env.CASTHOP_BASE_URL?.trim() || "http://127.0.0.1:5173";
-  let baseUrl: string;
+  let url: URL;
   try {
-    baseUrl = new URL(raw).origin;
+    url = new URL(raw);
   } catch {
     return { error: "CASTHOP_BASE_URL is not a valid URL" };
   }
-  return { baseUrl, token, downloadDir: env.CASTHOP_DOWNLOAD_DIR?.trim() || process.cwd() };
+  // Bearer token must not go over cleartext to a remote host.
+  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+  if (url.protocol !== "https:" && !loopback) {
+    return { error: "CASTHOP_BASE_URL must be https unless the host is loopback" };
+  }
+  return { baseUrl: url.origin, token, downloadDir: env.CASTHOP_DOWNLOAD_DIR?.trim() || process.cwd() };
 }
 
 export class CasthopApiError extends Error {

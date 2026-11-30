@@ -58,19 +58,35 @@ test("MCP tools cover the documented Casthop actions", () => {
 });
 
 test("loadCasthopEnv requires a chp_ token and a valid base URL", () => {
+  const token = "chp_abcdefghij.secretsecretsecret12";
   assert.equal("error" in loadCasthopEnv({}), true);
   assert.equal("error" in loadCasthopEnv({ CASTHOP_API_TOKEN: "not-a-token" }), true);
-  const ok = loadCasthopEnv({ CASTHOP_API_TOKEN: "chp_abcdefghij.secretsecretsecret12" });
+  const ok = loadCasthopEnv({ CASTHOP_API_TOKEN: token });
   assert.equal("error" in ok, false);
   if ("error" in ok) return;
   assert.equal(ok.baseUrl, "http://127.0.0.1:5173");
   const custom = loadCasthopEnv({
-    CASTHOP_API_TOKEN: "chp_abcdefghij.secretsecretsecret12",
+    CASTHOP_API_TOKEN: token,
     CASTHOP_BASE_URL: "https://studio.example.com/extra",
   });
   assert.equal("error" in custom, false);
   if ("error" in custom) return;
   assert.equal(custom.baseUrl, "https://studio.example.com");
+  const local = loadCasthopEnv({ CASTHOP_API_TOKEN: token, CASTHOP_BASE_URL: "http://localhost:5173" });
+  assert.equal("error" in local, false);
+  if ("error" in local) return;
+  assert.equal(local.baseUrl, "http://localhost:5173");
+  const v6 = loadCasthopEnv({ CASTHOP_API_TOKEN: token, CASTHOP_BASE_URL: "http://[::1]:5173" });
+  assert.equal("error" in v6, false);
+  if ("error" in v6) return;
+  assert.equal(v6.baseUrl, "http://[::1]:5173");
+  const remoteHttp = loadCasthopEnv({
+    CASTHOP_API_TOKEN: token,
+    CASTHOP_BASE_URL: "http://studio.example.com",
+  });
+  assert.equal("error" in remoteHttp, true);
+  if (!("error" in remoteHttp)) return;
+  assert.match(remoteHttp.error, /https/);
 });
 
 test("casthopRequest sends the token in Authorization, never in the URL", async () => {

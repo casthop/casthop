@@ -53,7 +53,7 @@ Manage tokens with a session cookie, not with another API token:
 
 ## MCP (Claude Desktop and Cursor)
 
-`packages/mcp` is a small local stdio server. It wraps the HTTP API. Set `CASTHOP_BASE_URL` and `CASTHOP_API_TOKEN`. Optional `CASTHOP_DOWNLOAD_DIR` for track and clip files (defaults to the working directory).
+`packages/mcp` is a small local stdio server. It wraps the HTTP API. Set `CASTHOP_BASE_URL` and `CASTHOP_API_TOKEN`. Optional `CASTHOP_DOWNLOAD_DIR` for track and clip files (defaults to the working directory). Remote hosts must be `https`; loopback (`127.0.0.1`, `localhost`, `[::1]`) may use `http`.
 
 From the repo root, with [Bun](https://bun.com):
 

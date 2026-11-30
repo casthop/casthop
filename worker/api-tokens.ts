@@ -72,7 +72,9 @@ export async function loadCaller(c: AppCtx): Promise<Caller | Response | null> {
   }
   const account = await accountById(c.env.DB, row.account_id);
   if (!account) return null;
-  await touchApiToken(c.env.DB, row.id);
+  if (!row.last_used_at || Date.now() - row.last_used_at > API_TOKEN_WINDOW_MS) {
+    await touchApiToken(c.env.DB, row.id);
+  }
   return { account, token: { id: row.id, scope: row.scope } };
 }
 

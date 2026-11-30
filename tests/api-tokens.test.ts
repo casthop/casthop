@@ -305,6 +305,28 @@ test("API token is scoped to that host's studios and never returns stream keys",
   assert.equal(query.status, 401);
 });
 
+test("lastUsedAt is written on first use, then skipped inside the rate window", async () => {
+  const env = makeEnv();
+  const cookie = await signIn(env, "touch@example.com");
+  const created = await mintToken(env, cookie, "read");
+  assert.equal(created.lastUsedAt, null);
+
+  const first = await app.request("https://casthop.test/api/studios", { headers: auth(created.token) }, env);
+  assert.equal(first.status, 200);
+  const afterFirst = await json<{ tokens: PublicApiToken[] }>(
+    await app.request("https://casthop.test/api/tokens", { headers: { Cookie: cookie } }, env),
+  );
+  const used = afterFirst.tokens[0]?.lastUsedAt;
+  assert.equal(typeof used, "number");
+
+  const second = await app.request("https://casthop.test/api/studios", { headers: auth(created.token) }, env);
+  assert.equal(second.status, 200);
+  const afterSecond = await json<{ tokens: PublicApiToken[] }>(
+    await app.request("https://casthop.test/api/tokens", { headers: { Cookie: cookie } }, env),
+  );
+  assert.equal(afterSecond.tokens[0]?.lastUsedAt, used);
+});
+
 test("every API token call is rate limited", async () => {
   const env = makeEnv();
   const cookie = await signIn(env, "rate@example.com");

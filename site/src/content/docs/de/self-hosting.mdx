@@ -78,6 +78,10 @@ Sitzt die App hinter deinem eigenen Reverse-Proxy, setz `CASTHOP_TRUST_FORWARDED
 - Das gemischte MP4 landet im Egress-Ausgabeordner. Mach mit `casthop-post hls` ein Replay daraus und sende dann `POST /api/studios/:id/replays` mit `visibility` auf `private` oder `public`. Private Replays sind für den Eigentümer und Co-Hosts. Öffentliche laufen unter `/watch/:id`.
 - Solange du live bist, speichert **Clip** (oder die Taste C) die letzten 30 oder 60 Sekunden. Clips folgen denselben Regeln für privat und öffentlich.
 
+## API und MCP
+
+Nach der Anmeldung kannst du auf der Startseite ein API-Token mit Lese- oder Lese-/Schreibrecht erstellen. Skripte und Agenten schicken `Authorization: Bearer` — nie in der URL. Stream-Keys kommen nicht zurück. Einrichtung, Endpunkte und Claude-Desktop- / Cursor-Config: [API](https://github.com/casthop/casthop/blob/main/docs/api.md).
+
 ## Eingebaute Limits
 
 - Anmeldung: alle 15 Minuten 5 Link-Anfragen pro Netzwerk und 3 Links pro E-Mail.

@@ -37,6 +37,7 @@ Every change ships tests. CI must pass.
 bun run typecheck           # tsc --noEmit (strict); this is the TS lint gate
 bun run test                # bun test --max-concurrency=1
 bun test tests/auth.test.ts
+bun test tests/api-tokens.test.ts
 bun test tests/egress.test.ts
 bun test tests/chat-ingest.test.ts
 

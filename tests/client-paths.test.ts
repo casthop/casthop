@@ -16,6 +16,7 @@ import {
   setReplayVisibility,
   setTalkback,
   setMicChange,
+  revokeApiToken,
 } from "../src/lib/api.ts";
 import { completeIsoTrack, uploadIsoChunk } from "../src/lib/iso-recorder.ts";
 import { putLiveFile } from "../src/lib/live-program-buffer.ts";
@@ -158,6 +159,7 @@ test("dot ids are refused before any request", async () => {
     (id) => isoDownloadPath("studio", id),
     (id) => putLiveFile(id, "token", "a.m3u8", "x", "application/vnd.apple.mpegurl"),
     (id) => putLiveFile("studio", "token", id, "x", "application/vnd.apple.mpegurl"),
+    (id) => revokeApiToken(id),
   ];
   for (const id of ["..", ".", "", "%2e", "%2E%2e"]) {
     for (const call of calls) {
@@ -184,6 +186,7 @@ test("api wrappers reject instead of throwing synchronously on dot ids", async (
     (id) => removeCohost("studio", id),
     (id) => setReplayVisibility("studio", id, "public"),
     (id) => setClipVisibility("studio", id, "public"),
+    (id) => revokeApiToken(id),
   ];
   for (const call of calls) {
     let promise: Promise<unknown> | undefined;

@@ -63,6 +63,7 @@ import {
   listReplaysForStudio,
   listClipsForStudio,
   listStudiosFor,
+  listApiTokensFor,
   maxStudiosPerAccount,
   memberFor,
   membersOf,
@@ -87,6 +88,15 @@ import {
   loadSession,
   startGithub,
 } from "./auth";
+import {
+  callerAccount,
+  issueHostApiToken,
+  jsonWithoutStreamKeys,
+  loadCaller,
+  parseApiTokenScope,
+  revokeHostApiToken,
+  writeScopeDenied,
+} from "./api-tokens";
 import { destChatConfigured } from "./chat-ingest";
 import {
   guestJoinUrl,
@@ -183,6 +193,13 @@ async function studioPublicState(env: Env, id: string): Promise<PublicStudio | n
   const res = await studioStub(env, id).fetch(`https://studio/${id}`);
   if (!res.ok) return null;
   return (await res.json()) as PublicStudio;
+}
+
+async function readCaller(c: Context<AppEnv>) {
+  const loaded = await loadCaller(c);
+  if (loaded instanceof Response) return loaded;
+  attachSessionCookie(c, loaded?.cookie);
+  return loaded;
 }
 
 app.use("/api/*", async (c, next) => {
@@ -311,25 +328,58 @@ app.post("/api/auth/logout", async (c) => {
   return c.json({ ok: true });
 });
 
-app.get("/api/studios", async (c) => {
+app.get("/api/tokens", async (c) => {
   const sess = await loadSession(c);
   if (!sess) return c.json({ error: "sign in required" }, 401);
   attachSessionCookie(c, sess.cookie);
-  const studios = await listStudiosFor(c.env.DB, sess.account.id);
+  const tokens = await listApiTokensFor(c.env.DB, sess.account.id);
+  return c.json({ tokens });
+});
+
+app.post("/api/tokens", async (c) => {
+  const sess = await loadSession(c);
+  if (!sess) return c.json({ error: "sign in required" }, 401);
+  attachSessionCookie(c, sess.cookie);
+  const parsed: unknown = await c.req.json().catch(() => null);
+  const body = (parsed && typeof parsed === "object" ? parsed : {}) as { label?: unknown; scope?: unknown };
+  const scope = parseApiTokenScope(body.scope);
+  if (!scope) return c.json({ error: "scope must be read or write" }, 400);
+  const issued = await issueHostApiToken(c.env, sess.account.id, asName(body.label, "Token"), scope);
+  if ("error" in issued) return c.json({ error: issued.error }, issued.status);
+  return c.json(issued.token);
+});
+
+app.delete("/api/tokens/:id", async (c) => {
+  const sess = await loadSession(c);
+  if (!sess) return c.json({ error: "sign in required" }, 401);
+  attachSessionCookie(c, sess.cookie);
+  const deleted = await revokeHostApiToken(c.env, c.req.param("id"), sess.account.id);
+  if (!deleted) return c.json({ error: "not found" }, 404);
+  return c.json({ ok: true });
+});
+
+app.get("/api/studios", async (c) => {
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  if (!caller) return c.json({ error: "sign in required" }, 401);
+  const studios = await listStudiosFor(c.env.DB, caller.account.id);
   return c.json({ studios });
 });
 
 app.post("/api/studios", async (c) => {
-  const sess = await loadSession(c);
-  if (!sess) return c.json({ error: "sign in required" }, 401);
-  attachSessionCookie(c, sess.cookie);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  if (!caller) return c.json({ error: "sign in required" }, 401);
+  const denied = writeScopeDenied(c, caller);
+  if (denied) return denied;
   // Hosted studios are created by the signed service API so they carry a tenant.
   if (signinExternal(c.env)) return c.json({ error: "signin_external" }, 403);
-  const body = (await c.req.json().catch(() => ({}))) as { title?: string };
+  const parsed: unknown = await c.req.json().catch(() => null);
+  const body = (parsed && typeof parsed === "object" ? parsed : {}) as { title?: string };
   const title = asName(body.title, "Weekly product update");
   // The owner insert is the cap, so parallel POSTs cannot all pass a separate count.
   const created = await createStudio(c.env, {
-    ownerId: sess.account.id,
+    ownerId: caller.account.id,
     title,
     maxStudios: maxStudiosPerAccount(c.env.CASTHOP_MAX_STUDIOS),
   });
@@ -352,9 +402,9 @@ app.post("/api/studios", async (c) => {
 
 app.get("/api/studios/:id/replays", async (c) => {
   const id = c.req.param("id");
-  const sess = await loadSession(c);
-  attachSessionCookie(c, sess?.cookie);
-  const host = await hostAuth(c.env, id, sess?.account);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
   if (!host) return c.json({ error: "host access required" }, 403);
   const replays = await listReplaysForStudio(c.env.DB, id);
   return c.json({ replays: replays.map((row) => publicReplay(row, true)) });
@@ -452,11 +502,11 @@ app.put("/api/studios/:id/replays/:rid/hls/:file", async (c) => {
 
 app.get("/api/replays/:rid", async (c) => {
   const rid = c.req.param("rid");
-  const sess = await loadSession(c);
-  attachSessionCookie(c, sess?.cookie);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
   const replay = await replayById(c.env.DB, rid);
   if (!replay) return c.json({ error: "not found" }, 404);
-  const access = await canViewReplay(c.env, replay, sess?.account);
+  const access = await canViewReplay(c.env, replay, callerAccount(caller));
   if (!access.ok) {
     return c.json({ error: access.status === 401 ? "sign in required" : "replay is private" }, access.status);
   }
@@ -466,11 +516,11 @@ app.get("/api/replays/:rid", async (c) => {
 app.get("/api/replays/:rid/hls/:file", async (c) => {
   const rid = c.req.param("rid");
   const file = c.req.param("file");
-  const sess = await loadSession(c);
-  attachSessionCookie(c, sess?.cookie);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
   const replay = await replayById(c.env.DB, rid);
   if (!replay) return c.json({ error: "not found" }, 404);
-  const access = await canViewReplay(c.env, replay, sess?.account);
+  const access = await canViewReplay(c.env, replay, callerAccount(caller));
   if (!access.ok) {
     return c.json({ error: access.status === 401 ? "sign in required" : "replay is private" }, access.status);
   }
@@ -479,9 +529,9 @@ app.get("/api/replays/:rid/hls/:file", async (c) => {
 
 app.get("/api/studios/:id/clips", async (c) => {
   const id = c.req.param("id");
-  const sess = await loadSession(c);
-  attachSessionCookie(c, sess?.cookie);
-  const host = await hostAuth(c.env, id, sess?.account);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
   if (!host) return c.json({ error: "host access required" }, 403);
   const clips = await listClipsForStudio(c.env.DB, id);
   return c.json({ clips: clips.map((row) => publicClip(row, true)) });
@@ -583,11 +633,11 @@ app.put("/api/studios/:id/live-hls/:file", async (c) => {
 
 app.get("/api/clips/:cid", async (c) => {
   const cid = c.req.param("cid");
-  const sess = await loadSession(c);
-  attachSessionCookie(c, sess?.cookie);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
   const clip = await clipById(c.env.DB, cid);
   if (!clip) return c.json({ error: "not found" }, 404);
-  const access = await canViewClip(c.env, clip, sess?.account);
+  const access = await canViewClip(c.env, clip, callerAccount(caller));
   if (!access.ok) {
     return c.json({ error: access.status === 401 ? "sign in required" : "clip is private" }, access.status);
   }
@@ -596,11 +646,11 @@ app.get("/api/clips/:cid", async (c) => {
 
 app.get("/api/clips/:cid/file", async (c) => {
   const cid = c.req.param("cid");
-  const sess = await loadSession(c);
-  attachSessionCookie(c, sess?.cookie);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
   const clip = await clipById(c.env.DB, cid);
   if (!clip) return c.json({ error: "not found" }, 404);
-  const access = await canViewClip(c.env, clip, sess?.account);
+  const access = await canViewClip(c.env, clip, callerAccount(caller));
   if (!access.ok) {
     return c.json({ error: access.status === 401 ? "sign in required" : "clip is private" }, access.status);
   }
@@ -610,11 +660,11 @@ app.get("/api/clips/:cid/file", async (c) => {
 app.get("/api/clips/:cid/hls/:file", async (c) => {
   const cid = c.req.param("cid");
   const file = c.req.param("file");
-  const sess = await loadSession(c);
-  attachSessionCookie(c, sess?.cookie);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
   const clip = await clipById(c.env.DB, cid);
   if (!clip) return c.json({ error: "not found" }, 404);
-  const access = await canViewClip(c.env, clip, sess?.account);
+  const access = await canViewClip(c.env, clip, callerAccount(caller));
   if (!access.ok) {
     return c.json({ error: access.status === 401 ? "sign in required" : "clip is private" }, access.status);
   }
@@ -624,10 +674,17 @@ app.get("/api/clips/:cid/hls/:file", async (c) => {
 app.get("/api/studios/:id", async (c) => {
   // Studio chrome + compositor poll (~1s). Time is D1 session + DO, not JWT CPU.
   const id = c.req.param("id");
-  const sess = await loadSession(c);
-  attachSessionCookie(c, sess?.cookie);
-  const host = await hostAuth(c.env, id, sess?.account);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
   if (host) {
+    // Cookie hosts still get full RTMP URLs. API tokens never do.
+    if (caller?.token) {
+      const res = await studioStub(c.env, id).fetch(`https://studio/${id}`);
+      if (!res.ok) return new Response(res.body, { status: res.status, headers: res.headers });
+      const state = (await res.json()) as PublicStudio;
+      return c.json({ ...state, viewerRole: host.role });
+    }
     const snap = await doAction(c.env, id, "host-snapshot", { hostKey: host.hostKey });
     if (snap.status === 403) return c.json({ error: "host access required" }, 403);
     if (!snap.ok) return new Response(snap.body, { status: snap.status, headers: snap.headers });
@@ -637,7 +694,7 @@ app.get("/api/studios/:id", async (c) => {
   const res = await studioStub(c.env, id).fetch(`https://studio/${id}`);
   if (!res.ok) return new Response(res.body, { status: res.status, headers: res.headers });
   const state = (await res.json()) as PublicStudio;
-  const email = sess?.account.email;
+  const email = callerAccount(caller)?.email;
   const cohostInvite = email ? (await invitesForStudio(c.env.DB, id)).some((p) => p.email === email) : false;
   return c.json({ ...state, viewerRole: "guest" as const, ...(cohostInvite ? { cohostInvite } : {}) });
 });
@@ -870,12 +927,16 @@ app.post("/api/studios/:id/layout", async (c) => {
 
 app.post("/api/studios/:id/destinations", async (c) => {
   const id = c.req.param("id");
-  const sess = await loadSession(c);
-  attachSessionCookie(c, sess?.cookie);
-  const host = await hostAuth(c.env, id, sess?.account);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const denied = writeScopeDenied(c, caller);
+  if (denied) return denied;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
   if (!host) return c.json({ error: "host access required" }, 403);
-  const body = await c.req.json().catch(() => ({}));
+  const parsed: unknown = await c.req.json().catch(() => null);
+  const body = parsed && typeof parsed === "object" ? parsed : {};
   const res = await doAction(c.env, id, "destinations", { ...(body as object), hostKey: host.hostKey });
+  if (caller?.token) return jsonWithoutStreamKeys(res);
   return new Response(res.body, { status: res.status, headers: res.headers });
 });
 
@@ -1013,9 +1074,9 @@ app.post("/api/studios/:id/captions/text", async (c) => {
 
 app.get("/api/studios/:id/recordings/captions.vtt", async (c) => {
   const id = c.req.param("id");
-  const sess = await loadSession(c);
-  attachSessionCookie(c, sess?.cookie);
-  const host = await hostAuth(c.env, id, sess?.account);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
   if (!host) return c.json({ error: "host access required" }, 403);
   const res = await doAction(c.env, id, "captions-get", { hostKey: host.hostKey });
   return new Response(res.body, { status: res.status, headers: res.headers });
@@ -1098,9 +1159,9 @@ app.post("/api/studios/:id/iso/:trackId/complete", async (c) => {
 
 app.get("/api/studios/:id/recordings", async (c) => {
   const id = c.req.param("id");
-  const sess = await loadSession(c);
-  attachSessionCookie(c, sess?.cookie);
-  const host = await hostAuth(c.env, id, sess?.account);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
   if (!host) return c.json({ error: "host access required" }, 403);
   const res = await doAction(c.env, id, "iso-list", { hostKey: host.hostKey });
   return new Response(res.body, { status: res.status, headers: res.headers });
@@ -1109,9 +1170,9 @@ app.get("/api/studios/:id/recordings", async (c) => {
 app.get("/api/studios/:id/recordings/iso/:trackId", async (c) => {
   const id = c.req.param("id");
   const trackId = c.req.param("trackId");
-  const sess = await loadSession(c);
-  attachSessionCookie(c, sess?.cookie);
-  const host = await hostAuth(c.env, id, sess?.account);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
   if (!host) return c.json({ error: "host access required" }, 403);
   const res = await doAction(c.env, id, "iso-get", { hostKey: host.hostKey, trackId });
   if (!res.ok) return new Response(res.body, { status: res.status, headers: res.headers });
@@ -1135,11 +1196,14 @@ app.get("/api/studios/:id/recordings/iso/:trackId", async (c) => {
 
 app.post("/api/studios/:id/live", async (c) => {
   const id = c.req.param("id");
-  const sess = await loadSession(c);
-  attachSessionCookie(c, sess?.cookie);
-  const host = await hostAuth(c.env, id, sess?.account);
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const denied = writeScopeDenied(c, caller);
+  if (denied) return denied;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
   if (!host) return c.json({ error: "host access required" }, 403);
-  const body = (await c.req.json().catch(() => ({}))) as { live?: boolean };
+  const parsed: unknown = await c.req.json().catch(() => null);
+  const body = (parsed && typeof parsed === "object" ? parsed : {}) as { live?: boolean };
   if (typeof body.live !== "boolean") return c.json({ error: "live required" }, 400);
   const hostKey = host.hostKey;
 
@@ -1155,7 +1219,19 @@ app.post("/api/studios/:id/live", async (c) => {
   if (res.status === 403) return c.json({ error: "host access required" }, 403);
   // Clips need a live stream, so drop the private program segments once stopped.
   if (!body.live && res.ok) await deleteLivePrefix(await storeFor(c.env, id), id);
+  if (caller?.token) return jsonWithoutStreamKeys(res);
   return new Response(res.body, { status: res.status, headers: res.headers });
+});
+
+app.get("/api/studios/:id/chat", async (c) => {
+  const id = c.req.param("id");
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
+  if (!host) return c.json({ error: "host access required" }, 403);
+  const state = await studioPublicState(c.env, id);
+  if (!state) return c.json({ error: "Studio not found" }, 404);
+  return c.json({ messages: state.chat });
 });
 
 app.get("/api/studios/:id/guest-invites", async (c) => {

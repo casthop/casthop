@@ -24,7 +24,7 @@ The Casthop maintainers will acknowledge the report and say whether it is in sco
 
 In scope:
 
-- Auth and session handling (magic link, GitHub OAuth, owner / co-host / guest, the hosted-mode sign-in handoff and signed `/api/service/*` API)
+- Auth and session handling (magic link, GitHub OAuth, owner / co-host / guest, API tokens, the hosted-mode sign-in handoff and signed `/api/service/*` API)
 - Guest impersonation of host, leaked stream keys, unmasked destination URLs on public GET or WebSocket `state`
 - Injection or SSRF via destination URLs, names, layout, or chat
 - Secrets reaching the browser (`LIVEKIT_API_SECRET`, host keys, mail webhook tokens, YouTube API keys / OAuth refresh tokens)
@@ -45,7 +45,8 @@ These never go in git, client bundles, or logs:
 |---|---|
 | `LIVEKIT_API_SECRET` | Worker secrets (`wrangler secret put`). Never sent to the browser. |
 | `HOST_KEY_SECRET` | Worker secrets. HMAC for Worker→Durable Object host keys. Falls back to `LIVEKIT_API_SECRET` if unset; set it so rotating LiveKit keys does not lock existing studios. |
-| Stream keys / full RTMP URLs | Durable Object storage. Guests and public GET / WebSocket state see a masked suffix plus `hasKey`. Owners and co-hosts get full URLs on a signed-in GET (session cookie). |
+| Stream keys / full RTMP URLs | Durable Object storage. Guests and public GET / WebSocket state see a masked suffix plus `hasKey`. Owners and co-hosts get full URLs on a signed-in GET (session cookie). API token responses never include them. |
+| API tokens (`chp_…`) | Shown once on create. Stored as SHA-256. `Authorization: Bearer` only; never in URLs or logs. Scoped to that account's studios. |
 | `GITHUB_CLIENT_SECRET`, `MAIL_WEBHOOK_TOKEN` | Worker secrets, if you use those features. |
 | `YOUTUBE_API_KEY`, `YOUTUBE_OAUTH_CLIENT_SECRET`, `YOUTUBE_OAUTH_REFRESH_TOKEN` | Worker secrets, if you ingest YouTube Live chat. The live chat id / page token cursor is not returned to guests. |
 | `CASTHOP_EXTERNAL_AUTH_KEYS`, `CASTHOP_SERVICE_KEYS` | Worker secrets, only if you use the hosted-mode hooks. |

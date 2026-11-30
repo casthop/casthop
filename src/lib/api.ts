@@ -1,5 +1,7 @@
 import type {
+  ApiTokenScope,
   LayoutId,
+  PublicApiToken,
   PublicClip,
   PublicDestination,
   PublicReplay,
@@ -12,7 +14,7 @@ import type {
 } from "../../worker/types";
 import { seg } from "./path-segment";
 
-export type { PublicClip, PublicReplay, PublicStudio, PublicDestination, RecordingList, ReplayVisibility, StudioMember, StudioRecord, ViewerRole };
+export type { ApiTokenScope, PublicApiToken, PublicClip, PublicReplay, PublicStudio, PublicDestination, RecordingList, ReplayVisibility, StudioMember, StudioRecord, ViewerRole };
 
 /** `cohostInvite`: the signed-in viewer has a co-host invite for this studio to accept. */
 export type StudioView = PublicStudio & { viewerRole: ViewerRole; cohostInvite?: boolean };
@@ -68,6 +70,21 @@ export function createStudio(title: string) {
     method: "POST",
     body: JSON.stringify({ title }),
   });
+}
+
+export function listApiTokens() {
+  return api<{ tokens: PublicApiToken[] }>("/api/tokens");
+}
+
+export function createApiToken(label: string, scope: ApiTokenScope) {
+  return api<PublicApiToken & { token: string }>("/api/tokens", {
+    method: "POST",
+    body: JSON.stringify({ label, scope }),
+  });
+}
+
+export async function revokeApiToken(id: string) {
+  return api<{ ok: true }>(`/api/tokens/${seg(id)}`, { method: "DELETE" });
 }
 
 // Wrappers that build a path with `seg` are async so an invalid id rejects

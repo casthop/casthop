@@ -39,6 +39,12 @@ export const SESSION_ROTATE_MS = 60 * 60 * 1000;
 export const SESSION_PREV_GRACE_MS = 60_000;
 export const MAGIC_TTL_MS = 15 * 60 * 1000;
 export const OAUTH_TTL_MS = 10 * 60 * 1000;
+/** Shown once, stored as SHA-256. `chp_<id>.<secret>`. */
+export const API_TOKEN_PREFIX = "chp_";
+export const API_TOKEN_WINDOW_MS = 60_000;
+export const API_TOKEN_MAX = 120;
+export const API_TOKEN_CREATE_MAX = 10;
+export const API_TOKENS_PER_ACCOUNT = 20;
 
 export function normalizeHost(host: string): string {
   return host.toLowerCase().replace(/^\[|\]$/g, "");
@@ -180,6 +186,23 @@ export function publicDestinations(destinations: Destination[], includeUrls: boo
     if (includeUrls) pub.url = d.url;
     return pub;
   });
+}
+
+/** API token responses never include stream keys or full destination URLs. */
+export function stripStreamKeys(data: unknown): unknown {
+  if (!data || typeof data !== "object") return data;
+  const rec = data as Record<string, unknown>;
+  const next: Record<string, unknown> = { ...rec };
+  if ("egressId" in next) next.egressId = null;
+  if (Array.isArray(next.destinations)) {
+    next.destinations = next.destinations.map((row) => {
+      if (!row || typeof row !== "object") return row;
+      const dest = { ...(row as Record<string, unknown>) };
+      delete dest.url;
+      return dest;
+    });
+  }
+  return next;
 }
 
 export function publicState(state: StudioState, opts: { includeUrls: boolean }): PublicStudio {

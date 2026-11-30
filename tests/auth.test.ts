@@ -417,6 +417,40 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
       expect: { owner: 200, cohost: 200, guest: 401, signedOut: 401, expired: 401, outsider: 200 },
     },
     {
+      name: "GET tokens",
+      path: "/api/tokens",
+      init: {},
+      expect: { owner: 200, cohost: 200, guest: 401, signedOut: 401, expired: 401, outsider: 200 },
+      check: (_who, body) => {
+        const data = body as { tokens: { id: string; token?: string; token_hash?: string }[] };
+        assert.ok(Array.isArray(data.tokens));
+        assert.equal(JSON.stringify(data).includes("token_hash"), false);
+        assert.equal(
+          data.tokens.some((row) => typeof row.token === "string" && row.token.startsWith("chp_")),
+          false,
+        );
+      },
+    },
+    {
+      name: "POST tokens",
+      path: "/api/tokens",
+      init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label: "Agent", scope: "read" }) },
+      expect: { owner: 200, cohost: 200, guest: 401, signedOut: 401, expired: 401, outsider: 200 },
+      check: (who, body) => {
+        if (who !== "owner" && who !== "cohost" && who !== "outsider") return;
+        const row = body as { token: string; id: string; scope: string };
+        assert.ok(row.token.startsWith("chp_"));
+        assert.equal(row.scope, "read");
+        assert.ok(row.id);
+      },
+    },
+    {
+      name: "DELETE tokens missing",
+      path: "/api/tokens/missing",
+      init: { method: "DELETE" },
+      expect: { owner: 404, cohost: 404, guest: 401, signedOut: 401, expired: 401, outsider: 404 },
+    },
+    {
       name: "POST magic-link",
       path: "/api/auth/magic-link",
       init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "fresh-matrix@example.com" }) },
@@ -585,6 +619,17 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
       path: `/api/studios/${id}/chat`,
       init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "pwned" }) },
       expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+    },
+    {
+      name: "GET chat log",
+      path: `/api/studios/${id}/chat`,
+      init: {},
+      expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+      check: (who, body) => {
+        if (who !== "owner" && who !== "cohost") return;
+        const data = body as { messages: unknown[] };
+        assert.ok(Array.isArray(data.messages));
+      },
     },
     {
       name: "POST pin",

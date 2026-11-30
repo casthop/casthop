@@ -4,6 +4,8 @@ Browser live studio. A host signs in, opens a room they own, guests join from a 
 
 Audience: people who already stream talks, office hours, or product updates and do not want StreamYard’s lock-in.
 
+Hosts can issue API tokens so scripts and agents (MCP) can create studios, go live, and fetch recordings without a browser session.
+
 Operate mode. The two primary surfaces are the host studio (dark booth) and the guest join screen (light, before the booth).
 
 Media hot paths (noise suppression, VAD/meters, layout compositor) are Rust compiled to WebAssembly. TypeScript stays on the UI and Worker glue. LiveKit remains the SFU.

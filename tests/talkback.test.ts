@@ -110,6 +110,8 @@ test("parseRoomTracks and webhookPublishedTrack read LiveKit JSON", () => {
 
 test("LiveKit unsubscribes everyone but the listener, and mutes a guest talkback track", async () => {
   const calls: { path: string; body: Record<string, unknown> }[] = [];
+  let subInFlight = 0;
+  let maxSubInFlight = 0;
   const prev = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -134,6 +136,12 @@ test("LiveKit unsubscribes everyone but the listener, and mutes a guest talkback
         }),
         { status: 200 },
       );
+    }
+    if (url.includes("UpdateSubscriptions")) {
+      subInFlight += 1;
+      maxSubInFlight = Math.max(maxSubInFlight, subInFlight);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      subInFlight -= 1;
     }
     return new Response("{}", { status: 200 });
   }) as typeof fetch;
@@ -161,6 +169,7 @@ test("LiveKit unsubscribes everyone but the listener, and mutes a guest talkback
       calls.some((c) => c.path.includes("MutePublishedTrack")),
       false,
     );
+    assert.ok(maxSubInFlight > 1, "subscription updates run in one parallel batch");
 
     calls.length = 0;
     await enforceTalkbackTracks(env, "studio-1", { from: "host", to: "g-ada" }, {

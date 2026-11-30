@@ -69,6 +69,7 @@ import {
   muteTracks,
   restoreTracks,
   shouldHearTalkback,
+  talkbackHoldAborted,
   talkbackSubscribePermissions,
 } from "../lib/talkback";
 import { CAPTION_SHOW_MS } from "../../worker/captions";
@@ -1338,7 +1339,14 @@ export function Studio() {
     setTalkbackTarget(identity);
     try {
       const saved = await setTalkback(id, identity, true);
-      if (gen !== talkbackGenRef.current) return;
+      if (talkbackHoldAborted(gen, talkbackGenRef.current)) {
+        try {
+          await setTalkback(id, identity, false);
+        } catch {
+          /* already ended */
+        }
+        return;
+      }
       setStudio((prev) => mergeStudio(prev, saved, prev?.viewerRole ?? "guest"));
       const lk = room;
       if (!lk) return;
@@ -1351,8 +1359,13 @@ export function Studio() {
         extra = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
         source = extra.getAudioTracks()[0] ?? null;
       }
-      if (gen !== talkbackGenRef.current) {
+      if (talkbackHoldAborted(gen, talkbackGenRef.current)) {
         extra?.getTracks().forEach((track) => track.stop());
+        try {
+          await setTalkback(id, identity, false);
+        } catch {
+          /* already ended */
+        }
         return;
       }
       if (!source) throw new Error(t("errTalkback"));
@@ -1369,7 +1382,14 @@ export function Studio() {
       });
       applyTalkbackSubscribePermissions(lk, identity);
     } catch (err) {
-      if (gen !== talkbackGenRef.current) return;
+      if (talkbackHoldAborted(gen, talkbackGenRef.current)) {
+        try {
+          await setTalkback(id, identity, false);
+        } catch {
+          /* already ended */
+        }
+        return;
+      }
       await stopTalkbackMedia();
       talkbackTargetRef.current = null;
       setTalkbackTarget(null);

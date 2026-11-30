@@ -10,6 +10,7 @@ import {
   restoreTracks,
   shouldHearTalkback,
   talkbackSubscribePermissions,
+  talkbackHoldAborted,
 } from "../src/lib/talkback.ts";
 import { parseRoomTracks, webhookPublishedTrack } from "../worker/egress.ts";
 import { enforceTalkbackTracks, GUEST_PUBLISH_SOURCES } from "../worker/livekit.ts";
@@ -61,6 +62,11 @@ test("only the named listener hears a host talkback", () => {
   assert.equal(shouldHearTalkback(tb, "g-other", "host"), false);
   assert.equal(shouldHearTalkback(tb, "g-ada", "g-mallory"), false);
   assert.equal(shouldHearTalkback(null, "g-ada", "host"), false);
+});
+
+test("a late talkback start is aborted if the hold already ended", () => {
+  assert.equal(talkbackHoldAborted(1, 2), true);
+  assert.equal(talkbackHoldAborted(2, 2), false);
 });
 
 test("talkback subscribe permissions whitelist only the listener for the new track", () => {

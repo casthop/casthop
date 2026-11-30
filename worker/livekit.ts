@@ -226,17 +226,19 @@ export async function enforceTalkbackTracks(
   if (extra?.sid && !tracks.some((row) => row.sid === extra.sid)) tracks.push(extra);
 
   const talkbackTracks = tracks.filter((row) => row.name === TALKBACK_TRACK_NAME);
+  const tasks: Promise<void>[] = [];
   for (const track of talkbackTracks) {
     const hostTrack = isHostIdentity(track.identity);
     if (!hostTrack) {
-      await ignoreMissing(mutePublishedTrack(env, room, track.identity, track.sid, true));
+      tasks.push(ignoreMissing(mutePublishedTrack(env, room, track.identity, track.sid, true)));
     }
     const listener = hostTrack && talkback && talkback.from === track.identity ? talkback.to : "";
     for (const identity of identities) {
       if (identity === track.identity || isComposerIdentity(identity)) continue;
-      await ignoreMissing(updateSubscriptions(env, room, identity, [track.sid], identity === listener));
+      tasks.push(ignoreMissing(updateSubscriptions(env, room, identity, [track.sid], identity === listener)));
     }
   }
+  await Promise.all(tasks);
 }
 
 export function isParticipantMissingError(err: unknown): boolean {

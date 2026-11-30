@@ -78,3 +78,8 @@ export function talkbackSubscribePermissions(
   }
   return { allParticipantsAllowed: false, permissions };
 }
+
+/** True when the host released (or switched) before a start POST came back. */
+export function talkbackHoldAborted(startedGen: number, currentGen: number): boolean {
+  return startedGen !== currentGen;
+}

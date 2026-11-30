@@ -55,6 +55,12 @@ export type Talkback = {
   to: string;
 };
 
+/** Host/co-host asked this person to pick a different mic. They choose the device. */
+export type MicChangeRequest = {
+  from: string;
+  to: string;
+};
+
 export type ChatMessage = {
   id: string;
   from: string;
@@ -157,6 +163,8 @@ export type StudioState = {
   participants: ParticipantInfo[];
   /** Host/co-host hold-to-talk to one person. Omitted on older stored rows. */
   talkback?: Talkback | null;
+  /** Pending "change mic" asks. Omitted on older stored rows. */
+  micChangeRequests?: MicChangeRequest[];
   /** Identities removed from the studio; join rejects them until they are a member again. */
   kickedIdentities?: string[];
   chat: ChatMessage[];
@@ -322,6 +330,7 @@ export type PublicStudio = Omit<
   egressId?: string | null;
   livePhase: LivePhase;
   talkback: Talkback | null;
+  micChangeRequests: MicChangeRequest[];
 };
 
 export const MAX_ON_STAGE = 6;

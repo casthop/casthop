@@ -89,6 +89,29 @@ describe("guest invite and stage", { session: "host" }, () => {
     }
     await hostPage().mouse.up();
     await guest.getByText("Producer is talking").waitFor({ state: "hidden", timeout: 15_000 });
+
+    await expect(screen.getByRole("meter", "Microphone level for Ada")).toBeVisible();
+    if ((await guest.getByRole("meter", { name: "Microphone level" }).count()) > 0) {
+      throw new Error("guest can see host mic meters");
+    }
+    await hostPage().evaluate(async (studioId) => {
+      const res = await fetch(`/api/studios/${studioId}`, { credentials: "same-origin" });
+      const state = (await res.json()) as { participants: Array<{ identity: string; name: string }> };
+      const ada = state.participants.find((p) => p.name === "Ada");
+      if (!ada) throw new Error("Ada is not in the studio");
+      const asked = await fetch(`/api/studios/${studioId}/mic-change`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identity: ada.identity, on: true }),
+      });
+      if (!asked.ok) throw new Error(await asked.text());
+    }, studio.id);
+    await guest.getByText("Pick a microphone").waitFor({ timeout: 15_000 });
+    await guest.getByRole("button", { name: "Use this mic" }).waitFor();
+    if ((await guest.getByRole("button", { name: "Change mic" }).count()) > 0) {
+      throw new Error("guest can send a change-mic request");
+    }
   });
 
   test("adding a guest to stage before they connect still shows their video", async ({ app, screen, studio }) => {

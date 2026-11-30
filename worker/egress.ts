@@ -759,6 +759,7 @@ export function normalizeStudio(state: StudioState): StudioState {
     isoSessionId: state.isoSessionId ?? null,
     isoTracks: state.isoTracks ?? [],
     talkback: state.talkback ?? null,
+    micChangeRequests: state.micChangeRequests ?? [],
     destinations: state.destinations.map((d) => ({
       ...d,
       aspect: destAspectOf(d),

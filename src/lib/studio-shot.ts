@@ -68,6 +68,7 @@ export function shotStudio(shot: ShotState): StudioView {
       : null,
     createdAt: at,
     talkback: null,
+    micChangeRequests: [],
     captions: { on: false, burn: false },
     captionLine: null,
     separateRecordings: false,

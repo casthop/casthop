@@ -125,6 +125,16 @@ export async function setTalkback(id: string, identity: string, on: boolean) {
   });
 }
 
+export async function setMicChange(
+  id: string,
+  body: { identity: string; on: boolean; guestSecret?: string },
+) {
+  return api<PublicStudio>(`/api/studios/${seg(id)}/mic-change`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 export async function setStage(id: string, identity: string, on: boolean) {
   return api<StageResult>(`/api/studios/${seg(id)}/stage`, {
     method: "POST",

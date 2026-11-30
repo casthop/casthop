@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Participant, TrackPublication } from "livekit-client";
 import { ParticipantEvent, Track } from "livekit-client";
 import { useI18n } from "../i18n";
+import { TileAudioStatus } from "./AudioMonitor";
 
 // Publications exist before the MediaStreamTrack is subscribed; listen so we attach then.
 const VIDEO_EVENTS = [
@@ -95,6 +96,7 @@ export function VideoTile({
   prefer,
   talkback,
   onHover,
+  monitor,
 }: {
   participant?: Participant;
   label: string;
@@ -105,6 +107,7 @@ export function VideoTile({
   prefer?: "camera" | "screen";
   talkback?: { pressed: boolean; label: string; text: string; onHold: () => void; onRelease: () => void };
   onHover?: (inside: boolean) => void;
+  monitor?: boolean;
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLVideoElement>(null);
@@ -190,6 +193,7 @@ export function VideoTile({
           <span className="sr-only">{t("micOff")}</span>
         </span>
       ) : null}
+      {monitor ? <TileAudioStatus participant={participant} name={label} /> : null}
     </div>
   );
 }

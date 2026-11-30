@@ -9,13 +9,19 @@ services:
     network_mode: host
     restart: unless-stopped
     command: ["redis-server", "--save", "", "--appendonly", "no", "--bind", "127.0.0.1", "--protected-mode", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "-h", "127.0.0.1", "ping"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
 
   livekit:
     image: livekit/livekit-server:v1.13.11
     network_mode: host
     restart: unless-stopped
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
     command: ["--config", "/etc/livekit.yaml"]
     volumes:
       - ./infra/livekit.yaml:/etc/livekit.yaml:ro
@@ -25,14 +31,23 @@ services:
     network_mode: host
     restart: unless-stopped
     depends_on:
-      - livekit
-      - redis
+      livekit:
+        condition: service_started
+      redis:
+        condition: service_healthy
     environment:
       EGRESS_CONFIG_FILE: /etc/egress.yaml
     volumes:
       - ./infra/egress.yaml:/etc/egress.yaml:ro
       - ./data/recordings:/out
     shm_size: "1gb"
+    # health_port in infra/egress.yaml. Binds at "service ready"; Chrome capture is per-job.
+    healthcheck:
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "--max-time", "2", "http://127.0.0.1:9090"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+      start_period: 2s
 
   mediamtx:
     image: bluenviron/mediamtx:1.21.4

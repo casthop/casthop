@@ -11,6 +11,12 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WsWebSocket from "ws";
+import {
+  recoverWedgedEgress,
+  rtmpPlaying,
+  rtmpWaitSeconds,
+  waitForRtmp,
+} from "./e2e-live-lib.mjs";
 
 const Socket = globalThis.WebSocket ?? WsWebSocket;
 
@@ -24,6 +30,10 @@ function log(msg) {
   console.log(`[e2e] ${msg}`);
 }
 
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
 async function health() {
   try {
     const res = await fetch(`${app}/api/health`);
@@ -35,6 +45,29 @@ async function health() {
   }
 }
 
+async function egressHealth() {
+  try {
+    const res = await fetch("http://127.0.0.1:9090", { signal: AbortSignal.timeout(2000) });
+    return res.ok || res.status === 404;
+  } catch {
+    return false;
+  }
+}
+
+async function waitEgressReady(opts = {}) {
+  if (opts.requireDown) {
+    for (let i = 0; i < 25; i++) {
+      if (!(await egressHealth())) break;
+      await sleep(200);
+    }
+  }
+  for (let i = 0; i < 60; i++) {
+    if (await egressHealth()) return;
+    await sleep(200);
+  }
+  throw new Error("egress health port 9090 is not up");
+}
+
 if (!(await health())) {
   if (!required) {
     log("stack not up; skip (set E2E=1 to require)");
@@ -43,9 +76,13 @@ if (!(await health())) {
   console.error("app /api/health is not ok; start docker compose and bun run dev");
   process.exit(1);
 }
-
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
+if (required && !(await egressHealth())) {
+  try {
+    await waitEgressReady();
+  } catch {
+    console.error("egress :9090 is not up; start docker compose");
+    process.exit(1);
+  }
 }
 
 function run(cmd, args, opts = {}) {
@@ -62,6 +99,17 @@ function run(cmd, args, opts = {}) {
     child.on("error", reject);
     child.on("close", (code) => resolve({ code: code ?? 1, out, err }));
   });
+}
+
+async function dumpEgressLogs() {
+  const logs = await run("docker", ["compose", "logs", "egress", "--no-color", "--tail", "200"]).catch((err) => ({
+    code: 1,
+    out: "",
+    err: err instanceof Error ? err.message : String(err),
+  }));
+  const text = `${logs.out}${logs.err}`.trim();
+  if (text) console.error(`[e2e] egress logs\n${text}`);
+  else console.error("[e2e] no egress logs (is docker compose up?)");
 }
 
 function cookieHeader(res) {
@@ -206,34 +254,30 @@ try {
   });
   await send("Page.navigate", { url: studioUrl });
 
-  let clicked = false;
-  for (let i = 0; i < 60; i++) {
-    const result = await send("Runtime.evaluate", {
-      expression: `(() => {
-        const confirm = document.querySelector("button.go-live");
-        if (confirm && !confirm.disabled) {
-          confirm.click();
-          return { ok: true };
-        }
-        const open = document.querySelector("button.go-live-open");
-        const ready = Boolean(document.querySelector("video"));
-        if (!open || open.disabled || !ready) return { ok: false, text: document.body.innerText.slice(0, 400) };
-        open.click();
-        return { ok: false, opened: true };
-      })()`,
-      returnByValue: true,
-    });
-    if (result.result?.value?.ok) {
-      clicked = true;
-      break;
+  async function clickGoLive() {
+    for (let i = 0; i < 60; i++) {
+      const result = await send("Runtime.evaluate", {
+        expression: `(() => {
+          const confirm = document.querySelector("button.go-live");
+          if (confirm && !confirm.disabled) {
+            confirm.click();
+            return { ok: true };
+          }
+          const open = document.querySelector("button.go-live-open");
+          const ready = Boolean(document.querySelector("video"));
+          if (!open || open.disabled || !ready) return { ok: false, text: document.body.innerText.slice(0, 400) };
+          open.click();
+          return { ok: false, opened: true };
+        })()`,
+        returnByValue: true,
+      });
+      if (result.result?.value?.ok) return;
+      await sleep(500);
     }
-    await sleep(500);
+    throw new Error("Go Live button never appeared");
   }
-  if (!clicked) throw new Error("Go Live button never appeared");
-  log("clicked Go Live");
 
-  let rtmpUp = false;
-  for (let i = 0; i < 90; i++) {
+  async function probeRtmp() {
     const probe = await run("ffprobe", [
       "-v",
       "error",
@@ -243,11 +287,42 @@ try {
       "json",
       rtmp,
     ]);
-    if (probe.code === 0 && probe.out.includes("aac")) {
-      rtmpUp = true;
-      break;
+    return rtmpPlaying(probe.code, probe.out);
+  }
+
+  async function stopLive() {
+    await fetch(`${app}/api/studios/${studio.id}/live`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ live: false }),
+      signal: AbortSignal.timeout(20_000),
+    }).catch(() => {});
+  }
+
+  async function restartEgress() {
+    const result = await run("docker", ["compose", "restart", "egress"]);
+    if (result.code !== 0) {
+      throw new Error(result.err || result.out || `docker compose restart egress exited ${result.code}`);
     }
-    await sleep(1000);
+  }
+
+  await clickGoLive();
+  log("clicked Go Live");
+
+  let rtmpUp = await waitForRtmp(probeRtmp, rtmpWaitSeconds(0), sleep);
+  if (!rtmpUp) {
+    log("RTMP not playing; dumping egress logs and retrying Go Live once");
+    await dumpEgressLogs();
+    await recoverWedgedEgress({
+      stopLive,
+      restartEgress,
+      waitReady: () => waitEgressReady({ requireDown: true }),
+      sleep,
+      log,
+    });
+    await clickGoLive();
+    log("clicked Go Live (retry)");
+    rtmpUp = await waitForRtmp(probeRtmp, rtmpWaitSeconds(1), sleep);
   }
   if (!rtmpUp) {
     const pill = await send("Runtime.evaluate", {
@@ -299,6 +374,7 @@ try {
 } catch (err) {
   failed = 1;
   console.error(err instanceof Error ? err.message : err);
+  await dumpEgressLogs();
 } finally {
   await fetch(`${app}/api/studios/${studio.id}/live`, {
     method: "POST",

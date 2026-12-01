@@ -18,6 +18,8 @@ const overflowPaths = [
   "/docs/getting-started/",
   "/pt-BR/docs/getting-started/",
   "/de/docs/getting-started/",
+  "/privacy/",
+  "/pt-BR/privacy/",
 ] as const;
 const phoneWidths = [375, 320] as const;
 
@@ -104,8 +106,12 @@ try {
     for (const path of homes) {
       await open(page, path, width);
       await assertCtaOneLine(page, path, width);
-      assert.equal(await page.locator("header .hv-nav-sec").count(), 2);
+      assert.equal(await page.locator("header .hv-nav-sec").count(), 3);
       assert.ok(await page.locator("header .hv-nav-sec").first().isHidden(), `${path} @${width}px: Docs should be in the menu`);
+      assert.ok(
+        await page.locator("header a.hv-nav-sec[data-event='nav_pricing']").isHidden(),
+        `${path} @${width}px: Pricing should be in the menu`,
+      );
       assert.ok(await page.locator("header .nav-more-btn").isVisible(), `${path} @${width}px: menu button missing`);
       assert.ok(await page.locator("header .lang-switch-code").isVisible(), `${path} @${width}px: compact language missing`);
       assert.ok(await page.locator("header .lang-switch-name").isHidden(), `${path} @${width}px: full language name should hide`);
@@ -113,7 +119,15 @@ try {
   }
 
   await open(page, "/", 1100);
+  assert.equal(await page.locator("#waitlist-h").count(), 1, "waitlist heading missing");
   assert.ok(await page.locator("header a.hv-nav-sec").first().isVisible(), "desktop Docs link should stay visible");
+  const pricing = page.locator("header a.hv-nav-sec[data-event='nav_pricing']");
+  assert.ok(await pricing.isVisible(), "desktop Pricing link should stay visible");
+  assert.ok((await pricing.getAttribute("href"))?.endsWith("#waitlist"), "Pricing should scroll to the waitlist");
+  const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
+  assert.ok(csp?.includes("static.cloudflareinsights.com"), "CSP should allow the Web Analytics script");
+  assert.ok(csp?.includes("cloudflareinsights.com"), "CSP should allow the Web Analytics beacon");
+  assert.equal(await page.locator('script[src*="cloudflareinsights.com/beacon"]').count(), 0);
   assert.ok(await page.locator("header .nav-more-btn").isHidden(), "desktop should not show the menu button");
   assert.ok(await page.locator("header .lang-switch-name").isVisible(), "desktop language should stay the full name");
   await assertCtaOneLine(page, "/", 1100);
@@ -124,6 +138,9 @@ try {
   assert.equal(await menu.getAttribute("aria-expanded"), "true");
   const docsInMenu = page.locator("#site-nav-more a").first();
   assert.ok(await docsInMenu.isVisible());
+  const pricingInMenu = page.locator("#site-nav-more a[data-event='nav_pricing']");
+  assert.ok(await pricingInMenu.isVisible(), "mobile menu should include Pricing");
+  assert.ok((await pricingInMenu.getAttribute("href"))?.endsWith("#waitlist"));
   await page.keyboard.press("Escape");
   assert.equal(await menu.getAttribute("aria-expanded"), "false");
 

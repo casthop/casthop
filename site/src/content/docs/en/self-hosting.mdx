@@ -46,7 +46,7 @@ bunx wrangler secret put HOST_KEY_SECRET
 
 Use a separate random value for `HOST_KEY_SECRET`. Without it, host keys use the LiveKit secret, so changing LiveKit keys later would lock you out of existing studios.
 
-Set `MAIL_WEBHOOK_URL` so sign-in emails go to a real mailer. Every setting is in [Configuration](/docs/configuration).
+Set `MAIL_WEBHOOK_URL` so sign-in emails go to a real mailer. The hosted waitlist on the marketing site can instead use a Cloudflare Email Sending binding named `EMAIL` (`site/wrangler.jsonc`) and `MAIL_FROM` (default `waitlist@casthop.com`). Leave `CF_BEACON_TOKEN` unset on your `casthop-site` Worker; that token is for Cloudflare Web Analytics on casthop.com, and copying it would send your visitors there. If you want analytics on your own site, use a token from your Cloudflare account. Every setting is in [Configuration](/docs/configuration).
 
 ## 5. Build and deploy
 

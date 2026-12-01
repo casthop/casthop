@@ -51,9 +51,29 @@ EGRESS_TEMPLATE_URL=http://127.0.0.1:5173/egress-template
 # KICK_CHATROOM_ID=
 
 # Optional mail webhook. Unset = log the magic link to the Worker console.
-# POST JSON { to, subject, text }. No paid provider required.
+# POST JSON { to, subject, text }. No paid provider required. Also used for the
+# hosted waitlist confirmation mail (one message per address) when EMAIL is not bound.
 # MAIL_WEBHOOK_URL=
 # MAIL_WEBHOOK_TOKEN=
+
+# Cloudflare Email Sending: site/wrangler.jsonc binds send_email as EMAIL.
+# From address for that binding. Default waitlist@casthop.com.
+# MAIL_FROM=waitlist@casthop.com
+
+# Hosted waitlist on the marketing site. HMAC for confirm links; falls back to
+# HOST_KEY_SECRET, then LIVEKIT_API_SECRET. Set WAITLIST_SECRET on casthop-site.
+# WAITLIST_SECRET=
+# "1" skips the confirmation email. Signup stays pending and is not a member.
+# Use until MAIL_WEBHOOK_URL is set. The form says the address was saved.
+# WAITLIST_SKIP_CONFIRM_MAIL=1
+# Bearer for POST /api/waitlist/resend (manual flush of pending confirms). Unset = 404.
+# WAITLIST_ADMIN_TOKEN=
+# Public Cloudflare Web Analytics token for the marketing site beacon. Unset = no
+# script. Self-hosters leave this empty (or use a token from their own property).
+# Set only on the casthop.com casthop-site Worker. Do not copy the casthop.com value.
+# CF_BEACON_TOKEN=
+# Bearer for GET /api/stats (daily click totals + waitlist pending/confirmed). Unset = 404.
+# STATS_SECRET=
 
 # Public site URL for magic-link mail, co-host invites, and GitHub OAuth.
 # Unset locally (loopback Host is used). Set this in production so a spoofed Host cannot mint links to an attacker.

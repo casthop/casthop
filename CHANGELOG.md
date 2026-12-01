@@ -7,13 +7,28 @@ User-facing changes, grouped by tagged release.
 ### Added
 
 - Hosts can run a live poll with 2 to 5 options. Viewers vote in YouTube, Twitch, Kick, and studio chat by typing 1, 2, 3 (one vote per viewer per platform). A results bar can be shown on the stream and hidden again. Results stay with the show, with a CSV export from the studio, HTTP API, and MCP server.
-- Hosts can create and revoke API tokens (read, or read and write) on the home page. The secret is shown once and stored as a hash. Tokens can list and create studios, set destinations, go live or stop, and fetch recordings, per-person tracks, clips, captions, chat, and polls. Stream keys are never returned. A small stdio MCP server in `packages/mcp` wraps the same HTTP API for Claude Desktop and Cursor. Docs: [API](docs/api.md).
-- Hosts and co-hosts see a live mic level on every tile (stage and backstage) and a named alert if a person's mic stops, stays silent while unmuted, or clips. Poor LiveKit connection quality is shown on the tile. Alerts offer a Change mic request; that person picks the device in their browser. None of this goes into the stream, program mix, or recordings.
-- Hosts and co-hosts can hold Talk on a person's tile (or T while hovering it) to talk privately to that one person. LiveKit only lets that person subscribe; a guest cannot publish a talkback track. The audio stays off the program mix, stream, recordings, clips, and 9:16 output. The listener sees “Producer is talking” until the button is released.
-- Hosts can issue a one-time guest link from Invite guest. It expires (24 hours by default, or 1 hour / 7 days), can be revoked, and cannot be reused by anyone else after that guest joins. The same guest can reconnect. The usual reusable link stays on unless the host turns it off.
-- Hosts can play an MP4 or WebM on stage from a local file. Decode stays in the browser (`<video>` + `captureStream`), not screen share, so the clip is a real tile in the 16:9 and 9:16 mix with play, pause, and stop. Audio goes into the program at a reduced level.
-- Guest join checks camera, microphone, and connection before backstage. Each row shows ok or a problem; guests can still join. A virtual mic (Voicemod, VB-Audio/VB-Cable, BlackHole, Krisp, NVIDIA Broadcast) gets a short hint to pick the real one.
-- Live captions (English, off by default). Each speaker's speech is transcribed in their own browser by a small on-device model (Web Worker, loaded only when captions are on; model files self-hosted, no audio leaves the device). Text is batched into the studio, can be drawn on the program or kept off the stream, and is saved as `captions.vtt` in the Recordings panel. Devices that cannot run it show a short message. Settings shows the caption controls only when the model files are installed (in `public/captions/` or at `VITE_CAPTION_*` URLs). Saved captions are timed from the start of the recording.
+- Hosted Casthop waitlist on the marketing site, with founding pricing for people who join. Signups stay pending until a confirmation link is clicked. If mail is off, the form says the address was saved; a later signup or a manual resend can send the mail once it is configured. Self-hosting stays free.
+- Waitlist confirmation mail can use a Cloudflare Email Sending `EMAIL` binding. `MAIL_FROM` defaults to `waitlist@casthop.com`.
+- Pricing in the marketing site nav, scrolling to the hosted waitlist.
+- Optional Cloudflare Web Analytics beacon on the marketing site via `CF_BEACON_TOKEN` (unset by default; self-hosters leave it empty).
+
+## [0.3.0] - 2026-12-01
+
+Features added since 0.2.0.
+
+### Features
+
+- Live captions (English, off by default). Each speaker's speech is transcribed in their own browser by a small on-device model (Web Worker, loaded only when captions are on; model files self-hosted, no audio leaves the device). Text is batched into the studio, can be drawn on the program or kept off the stream, and is saved as `captions.vtt` in the Recordings panel. Devices that cannot run it show a short message. Settings shows the caption controls only when the model files are installed (in `public/captions/` or at `VITE_CAPTION_*` URLs). Saved captions are timed from the start of the recording. ([#71](https://github.com/casthop/casthop/pull/71))
+- Guest join checks camera, microphone, and connection before backstage. Each row shows ok or a problem; guests can still join. A virtual mic (Voicemod, VB-Audio/VB-Cable, BlackHole, Krisp, NVIDIA Broadcast) gets a short hint to pick the real one. ([#119](https://github.com/casthop/casthop/pull/119))
+- Hosts can play an MP4 or WebM on stage from a local file. Decode stays in the browser (`<video>` + `captureStream`), not screen share, so the clip is a real tile in the 16:9 and 9:16 mix with play, pause, and stop. Audio goes into the program at a reduced level. ([#120](https://github.com/casthop/casthop/pull/120))
+- Hosts can issue a one-time guest link from Invite guest. It expires (24 hours by default, or 1 hour / 7 days), can be revoked, and cannot be reused by anyone else after that guest joins. The same guest can reconnect. The usual reusable link stays on unless the host turns it off. ([#121](https://github.com/casthop/casthop/pull/121))
+- Hosts and co-hosts can hold Talk on a person's tile (or T while hovering it) to talk privately to that one person. LiveKit only lets that person subscribe; a guest cannot publish a talkback track. The audio stays off the program mix, stream, recordings, clips, and 9:16 output. The listener sees “Producer is talking” until the button is released. ([#122](https://github.com/casthop/casthop/pull/122))
+- Hosts and co-hosts see a live mic level on every tile (stage and backstage) and a named alert if a person's mic stops, stays silent while unmuted, or clips. Poor LiveKit connection quality is shown on the tile. Alerts offer a Change mic request; that person picks the device in their browser. None of this goes into the stream, program mix, or recordings. ([#126](https://github.com/casthop/casthop/pull/126))
+- Hosts can create and revoke API tokens (read, or read and write) on the home page. The secret is shown once and stored as a hash. Tokens can list and create studios, set destinations, go live or stop, and fetch recordings, per-person tracks, clips, captions, and chat. Stream keys are never returned. A small stdio MCP server in `packages/mcp` wraps the same HTTP API for Claude Desktop and Cursor. Docs: [API](docs/api.md). ([#127](https://github.com/casthop/casthop/pull/127))
+
+### Fixes
+
+- The Go Live e2e job retries once if Egress hangs before RTMP starts. ([#123](https://github.com/casthop/casthop/pull/123))
 
 ## [0.2.0] - 2026-11-29
 

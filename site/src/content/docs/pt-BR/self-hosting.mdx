@@ -46,7 +46,7 @@ bunx wrangler secret put HOST_KEY_SECRET
 
 Use um valor aleatório separado para `HOST_KEY_SECRET`. Sem ele, as chaves de anfitrião usam o segredo do LiveKit, e trocar as chaves do LiveKit depois bloquearia você nos estúdios existentes.
 
-Defina `MAIL_WEBHOOK_URL` para que os e-mails de login cheguem a um serviço de e-mail de verdade. Todas as configurações estão em [Configuração](/docs/configuration).
+Defina `MAIL_WEBHOOK_URL` para que os e-mails de login cheguem a um serviço de e-mail de verdade. A lista de espera hospedada no site de marketing pode usar o binding Cloudflare Email Sending `EMAIL` (`site/wrangler.jsonc`) e `MAIL_FROM` (padrão `waitlist@casthop.com`). Deixe `CF_BEACON_TOKEN` vazio no seu Worker `casthop-site`; esse token é do Cloudflare Web Analytics no casthop.com, e copiá-lo enviaria seus visitantes para lá. Se quiser analítica no seu site, use um token da sua conta Cloudflare. Todas as configurações estão em [Configuração](/docs/configuration).
 
 ## 5. Compile e publique
 

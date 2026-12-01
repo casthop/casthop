@@ -3,6 +3,7 @@ export const en = {
   brandHome: "Casthop home",
   navMain: "Main",
   navDocs: "Docs",
+  navPricing: "Pricing",
   navGithub: "GitHub",
   navGetStarted: "Get started",
   navMenu: "Menu",
@@ -18,6 +19,7 @@ export const en = {
     "Casthop is a live studio you run yourself. Bring guests in from a link, put up to six on stage, and send one composite to YouTube, LinkedIn and X.",
   heroRepo: "Open the repo",
   heroDocs: "Read the docs",
+  heroWaitlist: "Hosted version: join the waitlist",
   heroAlt:
     "The Casthop host studio before going live: a dark booth, a two-person stage with camera previews, and a white Go live button.",
 
@@ -48,6 +50,42 @@ export const en = {
   ossGithub: "View on GitHub",
   ossDocs: "Self-hosting docs",
 
+  waitlistEyebrow: "Hosted",
+  waitlistTitle: "Hosted Casthop is coming",
+  waitlistP1:
+    "Same open-source studio. We run the servers, so you don't set anything up. Self-hosting stays free forever.",
+  waitlistEmail: "Email",
+  waitlistEmailPh: "you@example.com",
+  waitlistUse: "What would you use it for?",
+  waitlistUseNone: "Choose one (optional)",
+  waitlistUsePodcast: "Podcast",
+  waitlistUseWebinars: "Webinars",
+  waitlistUseShows: "YouTube / Twitch shows",
+  waitlistUseOther: "Other",
+  waitlistCompany: "Company",
+  waitlistSubmit: "Join the waitlist",
+  waitlistSuccess: "Check your email and click the confirmation link. You're on the list after that.",
+  waitlistSaved: "Thanks, we saved your email. We'll send a confirmation link soon.",
+  waitlistInvalid: "Enter a valid email.",
+  waitlistError: "That didn't work. Try again in a moment.",
+  waitlistPrivacy: "We'll only email this address about the hosted waitlist.",
+  waitlistPrivacyLink: "Privacy",
+
+  privacyTitle: "Privacy — Casthop",
+  privacyHeading: "Privacy",
+  privacyDescription: "What Casthop stores, and what email is for.",
+  privacyWaitlistTitle: "Hosted waitlist",
+  privacyWaitlistP1:
+    "If you join the hosted waitlist, we store your email, the optional use you picked, when you signed up, when you confirmed, and the site language you used.",
+  privacyWaitlistP2:
+    "We send a confirmation email with a signed link. After you confirm, you are on the waitlist. We will email that address again only when hosted Casthop is ready, about founding access. We do not sell the list. We do not use it for other mail.",
+  privacyWaitlistP3: "If you do not confirm, the signup stays pending and is not a waitlist member.",
+  privacyStudioTitle: "Studio accounts",
+  privacyStudioP1:
+    "The self-hosted studio is separate. Sign-in there uses a one-time email link if the operator has mail set up. That is not the waitlist.",
+  privacyCookies:
+    "This site does not use advertising cookies. Page views can go to Cloudflare Web Analytics (no cookies). Clicks on Pricing and the waitlist link are stored as daily totals, without who clicked.",
+
   footerTagline: "Open-source browser live studio.",
   footerDocs: "Docs",
   footerGettingStarted: "Getting started",
@@ -55,6 +93,7 @@ export const en = {
   footerConfiguration: "Configuration",
   footerArchitecture: "Architecture",
   footerProject: "Project",
+  footerPrivacy: "Privacy",
   footerLicense: "Casthop is licensed under AGPL-3.0-only.",
 
   docsChromeTitle: "Casthop docs",

@@ -98,6 +98,8 @@ import {
   writeScopeDenied,
 } from "./api-tokens";
 import { destChatConfigured } from "./chat-ingest";
+import { handleWaitlistConfirm, handleWaitlistResend, handleWaitlistSignup } from "./waitlist";
+import { handleSiteEvent, handleSiteStats } from "./site-events";
 import {
   guestJoinUrl,
   hashInviteToken,
@@ -260,6 +262,12 @@ for (const path of ["/api/auth/magic-link", "/api/auth/callback", "/api/auth/git
 app.get("/api/auth/external", handleExternalAuth);
 
 app.route("/api/service", service);
+
+app.post("/api/waitlist", (c) => handleWaitlistSignup(c.req.raw, c.env));
+app.get("/api/waitlist/confirm", (c) => handleWaitlistConfirm(c.req.raw, c.env));
+app.post("/api/waitlist/resend", (c) => handleWaitlistResend(c.req.raw, c.env));
+app.post("/api/event", (c) => handleSiteEvent(c.req.raw, c.env));
+app.get("/api/stats", (c) => handleSiteStats(c.req.raw, c.env));
 
 app.post("/api/auth/magic-link", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { email?: string };

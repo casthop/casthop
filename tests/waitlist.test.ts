@@ -119,7 +119,7 @@ test("waitlist accepts a valid signup as pending and sends one confirm mail", as
   const env = makeEnv();
   const res = await signup(env, { email: "Ada@Example.com", use_case: "podcast", source: "en" });
   assert.equal(res.status, 200, await res.clone().text());
-  assert.deepEqual(await json(res), { ok: true });
+  assert.deepEqual(await json(res), { ok: true, emailed: true });
   const row = await waitlistByEmail(env.DB, "ada@example.com");
   assert.ok(row);
   assert.equal(row.useCase, "podcast");
@@ -139,16 +139,34 @@ test("waitlist rejects an invalid email", async () => {
   assert.equal(await waitlistByEmail(env.DB, "not-an-email"), null);
 });
 
-test("waitlist dedupes and does not send a second mail", async () => {
+test("waitlist pending signup resends confirm mail and keeps the first row", async () => {
   mails.length = 0;
   const env = makeEnv();
   const first = await signup(env, { email: "dup@example.com", use_case: "webinars" });
   const second = await signup(env, { email: "dup@example.com", use_case: "shows" });
   assert.equal(first.status, 200);
   assert.equal(second.status, 200);
-  assert.equal(mails.length, 1);
+  assert.deepEqual(await json(second.clone()), { ok: true, emailed: true });
+  assert.equal(mails.length, 2);
   const row = await waitlistByEmail(env.DB, "dup@example.com");
   assert.equal(row?.useCase, "webinars");
+  assert.equal(row?.confirmedAt, null);
+});
+
+test("waitlist confirmed signup does not send another mail", async () => {
+  mails.length = 0;
+  const env = makeEnv();
+  await signup(env, { email: "done@example.com" });
+  const tokenMatch = mails[0]?.text.match(/token=([^\s]+)/);
+  assert.ok(tokenMatch?.[1]);
+  const token = decodeURIComponent(tokenMatch[1]);
+  const confirm = await app.request(`${ORIGIN}/api/waitlist/confirm?token=${encodeURIComponent(token)}`, {}, env);
+  assert.equal(confirm.status, 200);
+  mails.length = 0;
+  const again = await signup(env, { email: "done@example.com" });
+  assert.equal(again.status, 200);
+  assert.deepEqual(await json(again), { ok: true, emailed: false });
+  assert.equal(mails.length, 0);
 });
 
 test("waitlist rate-limits by IP", async () => {
@@ -204,7 +222,7 @@ test("waitlist honeypot is accepted and discarded", async () => {
   const env = makeEnv();
   const res = await signup(env, { email: "bot@example.com", company: "Acme" });
   assert.equal(res.status, 200);
-  assert.deepEqual(await json(res), { ok: true });
+  assert.deepEqual(await json(res), { ok: true, emailed: false });
   assert.equal(await waitlistByEmail(env.DB, "bot@example.com"), null);
   assert.equal(mails.length, 0);
 });
@@ -214,6 +232,7 @@ test("waitlist skip-mail flag keeps the signup pending and sends nothing", async
   const env = makeEnv({ WAITLIST_SKIP_CONFIRM_MAIL: "1" });
   const res = await signup(env, { email: "skip@example.com" });
   assert.equal(res.status, 200);
+  assert.deepEqual(await json(res), { ok: true, emailed: false });
   assert.equal((await waitlistByEmail(env.DB, "skip@example.com"))?.confirmedAt, null);
   assert.equal(mails.length, 0);
 });
@@ -223,6 +242,93 @@ test("waitlist with no mail sender stays pending and does not throw", async () =
   const env = makeEnv({ CASTHOP_DEV: "", MAIL_WEBHOOK_URL: "" });
   const res = await signup(env, { email: "nomail@example.com" });
   assert.equal(res.status, 200, await res.clone().text());
+  assert.deepEqual(await json(res), { ok: true, emailed: false });
   assert.equal((await waitlistByEmail(env.DB, "nomail@example.com"))?.confirmedAt, null);
   assert.equal(mails.length, 0);
+});
+
+test("waitlist webhook failure stays pending and reports emailed false", async () => {
+  mails.length = 0;
+  const env = makeEnv();
+  const prev = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).startsWith(MAIL)) return new Response("nope", { status: 500 });
+    return prev(input, init);
+  }) as typeof fetch;
+  try {
+    const res = await signup(env, { email: "failmail@example.com" });
+    assert.equal(res.status, 200, await res.clone().text());
+    assert.deepEqual(await json(res), { ok: true, emailed: false });
+    assert.equal((await waitlistByEmail(env.DB, "failmail@example.com"))?.confirmedAt, null);
+    assert.equal(mails.length, 0);
+  } finally {
+    globalThis.fetch = prev;
+  }
+});
+
+test("waitlist pending signup resend respects the IP rate limit", async () => {
+  const env = makeEnv();
+  const ip = { "cf-connecting-ip": "203.0.113.44" };
+  const first = await signup(env, { email: "again@example.com" }, ip);
+  assert.equal(first.status, 200);
+  for (let i = 0; i < WAITLIST_IP_MAX - 1; i++) {
+    const res = await signup(env, { email: "again@example.com" }, ip);
+    assert.equal(res.status, 200, await res.clone().text());
+  }
+  const blocked = await signup(env, { email: "again@example.com" }, ip);
+  assert.equal(blocked.status, 429);
+});
+
+const ADMIN = "waitlist-admin-token-for-tests";
+
+async function resend(env: Env, body: Record<string, unknown> = {}, headers: HeadersInit = {}): Promise<Response> {
+  return app.request(
+    `${ORIGIN}/api/waitlist/resend`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    },
+    env,
+  );
+}
+
+test("waitlist admin resend is off unless WAITLIST_ADMIN_TOKEN is set", async () => {
+  const env = makeEnv();
+  const res = await resend(env);
+  assert.equal(res.status, 404);
+});
+
+test("waitlist admin resend rejects a bad token", async () => {
+  const env = makeEnv({ WAITLIST_ADMIN_TOKEN: ADMIN });
+  const res = await resend(env, {}, { Authorization: "Bearer nope" });
+  assert.equal(res.status, 401);
+});
+
+test("waitlist admin resend sends to pending rows once mail is on", async () => {
+  mails.length = 0;
+  const env = makeEnv({ WAITLIST_SKIP_CONFIRM_MAIL: "1", WAITLIST_ADMIN_TOKEN: ADMIN });
+  const saved = await signup(env, { email: "later@example.com" });
+  assert.deepEqual(await json(saved), { ok: true, emailed: false });
+  const closed = await resend(env, {}, { Authorization: `Bearer ${ADMIN}` });
+  assert.equal(closed.status, 503);
+  env.WAITLIST_SKIP_CONFIRM_MAIL = "";
+  const flushed = await resend(env, {}, { Authorization: `Bearer ${ADMIN}` });
+  assert.equal(flushed.status, 200, await flushed.clone().text());
+  assert.deepEqual(await json(flushed), { ok: true, sent: 1, failed: 0, pending: 1 });
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0]?.to, "later@example.com");
+});
+
+test("waitlist admin resend can target one pending email", async () => {
+  mails.length = 0;
+  const env = makeEnv({ WAITLIST_SKIP_CONFIRM_MAIL: "1", WAITLIST_ADMIN_TOKEN: ADMIN });
+  await signup(env, { email: "one@example.com" });
+  await signup(env, { email: "two@example.com" });
+  env.WAITLIST_SKIP_CONFIRM_MAIL = "";
+  const flushed = await resend(env, { email: "one@example.com" }, { Authorization: `Bearer ${ADMIN}` });
+  assert.equal(flushed.status, 200, await flushed.clone().text());
+  assert.deepEqual(await json(flushed), { ok: true, sent: 1, failed: 0, pending: 1 });
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0]?.to, "one@example.com");
 });

@@ -65,7 +65,8 @@ const ja: SiteMessages = {
   waitlistUseOther: "その他",
   waitlistCompany: "会社",
   waitlistSubmit: "ウェイトリストに登録",
-  waitlistSuccess: "リストに入りました。",
+  waitlistSuccess: "メールの確認リンクを開いてください。そのあと、リストに入ります。",
+  waitlistSaved: "メールアドレスを保存しました。確認リンクは間もなく送ります。",
   waitlistInvalid: "正しいメールアドレスを入力してください。",
   waitlistError: "うまくいきませんでした。少ししてからもう一度。",
   waitlistPrivacy: "このアドレスは、ホスト版のウェイトリストにだけ使います。",
@@ -76,9 +77,9 @@ const ja: SiteMessages = {
   privacyDescription: "Casthop が保存するものと、メールの使い方。",
   privacyWaitlistTitle: "ホスト版ウェイトリスト",
   privacyWaitlistP1:
-    "ホスト版のウェイトリストに登録すると、メールアドレス、任意の用途、登録した日時、確認した日時、どのページから来たかを保存します。",
+    "ホスト版のウェイトリストに登録すると、メールアドレス、任意の用途、登録した日時、確認した日時、サイトの言語を保存します。",
   privacyWaitlistP2:
-    "署名付きリンクの確認メールを1通だけ送ります。確認するとウェイトリストのメンバーになります。ホスト版 Casthop の準備ができたとき、創設メンバー向けの案内で、そのアドレスにだけもう一度メールします。リストは売りません。ほかの案内には使いません。",
+    "署名付きリンクの確認メールを送ります。確認するとウェイトリストのメンバーになります。ホスト版 Casthop の準備ができたとき、創設メンバー向けの案内で、そのアドレスにだけもう一度メールします。リストは売りません。ほかの案内には使いません。",
   privacyWaitlistP3: "確認しない場合、登録は保留のまま、メンバーには数えません。",
   privacyStudioTitle: "スタジオのアカウント",
   privacyStudioP1:

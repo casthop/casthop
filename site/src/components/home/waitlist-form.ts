@@ -6,7 +6,7 @@ export function bindWaitlistForm(): void {
   const submit = form.querySelector<HTMLButtonElement>("[data-waitlist-submit]");
   const confirmed = new URLSearchParams(location.search).get("waitlist") === "confirmed";
   if (confirmed) {
-    show(form, status, "ok");
+    show(form, status, "ok", true);
     return;
   }
   form.addEventListener("submit", (event) => {
@@ -43,7 +43,8 @@ async function send(
       show(form, status, "error");
       return;
     }
-    show(form, status, "ok");
+    const payload = (await res.json().catch(() => null)) as { emailed?: unknown } | null;
+    show(form, status, "ok", payload?.emailed === true);
   } catch {
     show(form, status, "error");
   } finally {
@@ -51,7 +52,12 @@ async function send(
   }
 }
 
-function show(form: HTMLFormElement, status: HTMLElement | null, kind: "ok" | "invalid" | "error"): void {
+function show(
+  form: HTMLFormElement,
+  status: HTMLElement | null,
+  kind: "ok" | "invalid" | "error",
+  emailed = false,
+): void {
   form.dataset.state = kind;
   if (kind === "ok") {
     for (const el of form.querySelectorAll("[data-waitlist-fields]")) {
@@ -60,7 +66,9 @@ function show(form: HTMLFormElement, status: HTMLElement | null, kind: "ok" | "i
   }
   const msg =
     kind === "ok"
-      ? form.dataset.ok ?? ""
+      ? emailed
+        ? form.dataset.ok ?? ""
+        : form.dataset.saved ?? ""
       : kind === "invalid"
         ? form.dataset.invalid ?? ""
         : form.dataset.error ?? "";

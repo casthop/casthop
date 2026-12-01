@@ -63,7 +63,8 @@ export const en = {
   waitlistUseOther: "Other",
   waitlistCompany: "Company",
   waitlistSubmit: "Join the waitlist",
-  waitlistSuccess: "You're on the list.",
+  waitlistSuccess: "Check your email and click the confirmation link. You're on the list after that.",
+  waitlistSaved: "Thanks, we saved your email. We'll send a confirmation link soon.",
   waitlistInvalid: "Enter a valid email.",
   waitlistError: "That didn't work. Try again in a moment.",
   waitlistPrivacy: "We'll only email this address about the hosted waitlist.",
@@ -74,9 +75,9 @@ export const en = {
   privacyDescription: "What Casthop stores, and what email is for.",
   privacyWaitlistTitle: "Hosted waitlist",
   privacyWaitlistP1:
-    "If you join the hosted waitlist, we store your email, the optional use you picked, when you signed up, when you confirmed, and which page you came from.",
+    "If you join the hosted waitlist, we store your email, the optional use you picked, when you signed up, when you confirmed, and the site language you used.",
   privacyWaitlistP2:
-    "We send one confirmation email with a signed link. After you confirm, you are on the waitlist. We will email that address again only when hosted Casthop is ready, about founding access. We do not sell the list. We do not use it for other mail.",
+    "We send a confirmation email with a signed link. After you confirm, you are on the waitlist. We will email that address again only when hosted Casthop is ready, about founding access. We do not sell the list. We do not use it for other mail.",
   privacyWaitlistP3: "If you do not confirm, the signup stays pending and is not a waitlist member.",
   privacyStudioTitle: "Studio accounts",
   privacyStudioP1:

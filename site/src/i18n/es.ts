@@ -65,7 +65,8 @@ const es: SiteMessages = {
   waitlistUseOther: "Otro",
   waitlistCompany: "Empresa",
   waitlistSubmit: "Unirme a la lista",
-  waitlistSuccess: "Estás en la lista.",
+  waitlistSuccess: "Revisa el correo y pulsa el enlace de confirmación. Entonces estás en la lista.",
+  waitlistSaved: "Gracias, guardamos tu correo. Te enviaremos el enlace de confirmación pronto.",
   waitlistInvalid: "Escribe un correo válido.",
   waitlistError: "No funcionó. Prueba de nuevo en un momento.",
   waitlistPrivacy: "Este correo solo lo usamos para la lista de espera alojada.",
@@ -76,7 +77,7 @@ const es: SiteMessages = {
   privacyDescription: "Qué guarda Casthop y para qué sirve el correo.",
   privacyWaitlistTitle: "Lista de espera alojada",
   privacyWaitlistP1:
-    "Si te unes a la lista de espera alojada, guardamos tu correo, el uso opcional que elegiste, cuándo te apuntaste, cuándo confirmaste y de qué página venías.",
+    "Si te unes a la lista de espera alojada, guardamos tu correo, el uso opcional que elegiste, cuándo te apuntaste, cuándo confirmaste y el idioma del sitio.",
   privacyWaitlistP2:
     "Enviamos un correo de confirmación con un enlace firmado. Cuando confirmas, estás en la lista. Volveremos a escribir a esa dirección solo cuando Casthop alojado esté listo, sobre el acceso fundador. No vendemos la lista. No la usamos para otro correo.",
   privacyWaitlistP3: "Si no confirmas, el registro queda pendiente y no cuenta como miembro.",

@@ -1,5 +1,5 @@
 ---
-import { HOSTED_FOUNDING_OFFER } from "../../lib/hosted-offer";
+import { HOSTED_FOUNDING_OFFER } from "../../../../shared/hosted-offer";
 import { t, withLocale, type Locale } from "../../i18n";
 
 interface Props { locale: Locale; }
@@ -16,6 +16,7 @@ const privacy = withLocale(locale, "/privacy/");
     class="hv-waitlist-form"
     data-waitlist-form
     data-ok={t(locale, "waitlistSuccess")}
+    data-saved={t(locale, "waitlistSaved")}
     data-invalid={t(locale, "waitlistInvalid")}
     data-error={t(locale, "waitlistError")}
     action="/api/waitlist"

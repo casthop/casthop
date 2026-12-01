@@ -14,7 +14,7 @@ This file is the source of truth for coding agents. Nested `AGENTS.md` files add
 - `site/` — Astro marketing site and MDX docs (`site/src/content/docs/`)
 - `docs/screenshots/` — studio / guest / home captures used by the README and site
 - `tests/auth.test.ts` — owner / co-host / guest / signed-out / expired session matrix for every Worker route
-- `tests/waitlist.test.ts` — hosted waitlist signup and confirm (email, duplicate, rate limit, signed link)
+- `tests/waitlist.test.ts` — hosted waitlist signup, confirm, pending resend, skip-mail, admin resend
 - `tests/api-tokens.test.ts` — host API tokens (hash at rest, scopes, rate limits)
 - `packages/mcp` — stdio MCP server wrapping the HTTP API (`CASTHOP_BASE_URL` + `CASTHOP_API_TOKEN`)
 - `tests/egress.test.ts` — start/stop, crash retry, RTMP dest status, Live-when-producing, empty-studio cleanup

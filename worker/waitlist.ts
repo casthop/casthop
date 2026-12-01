@@ -1,6 +1,6 @@
-import { HOSTED_FOUNDING_OFFER } from "../site/src/lib/hosted-offer";
+import { HOSTED_FOUNDING_OFFER } from "../shared/hosted-offer";
 import { MailSendError, mailerFor } from "./mail";
-import { allowRate, confirmWaitlist, insertWaitlist, waitlistByEmail } from "./db";
+import { allowRate, confirmWaitlist, insertWaitlist, listPendingWaitlist, waitlistByEmail, type WaitlistRow } from "./db";
 import {
   SIGNIN_WINDOW_MS,
   asEmail,
@@ -10,12 +10,14 @@ import {
   originAllowed,
   publicOrigin,
   requestIp,
+  sha256hex,
   timingSafeEqual,
 } from "./security";
 
 export const WAITLIST_IP_MAX = 5;
 export const WAITLIST_WINDOW_MS = SIGNIN_WINDOW_MS;
 export const WAITLIST_CONFIRM_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const WAITLIST_RESEND_MAX = 25;
 export const WAITLIST_USE_CASES = ["podcast", "webinars", "shows", "other"] as const;
 export type WaitlistUseCase = (typeof WAITLIST_USE_CASES)[number];
 
@@ -31,6 +33,8 @@ export type WaitlistEnv = {
   WAITLIST_SECRET?: string;
   /** "1" skips the confirmation email. Signup stays pending. */
   WAITLIST_SKIP_CONFIRM_MAIL?: string;
+  /** Bearer token for POST /api/waitlist/resend. Unset: that route 404s. */
+  WAITLIST_ADMIN_TOKEN?: string;
 };
 
 export function waitlistMailEnabled(env: WaitlistEnv): boolean {
@@ -87,7 +91,7 @@ export async function handleWaitlistSignup(request: Request, env: WaitlistEnv): 
     return Response.json({ error: "too many attempts" }, { status: 429 });
   }
   const body = await readWaitlistBody(request);
-  if (filledHoneypot(body)) return Response.json({ ok: true });
+  if (filledHoneypot(body)) return signupJson(false);
   const email = asEmail(body.email);
   if (!email) return Response.json({ error: "valid email required" }, { status: 400 });
   const useCase = parseUseCase(body.use_case ?? body.useCase);
@@ -96,7 +100,7 @@ export async function handleWaitlistSignup(request: Request, env: WaitlistEnv): 
   }
   const source = parseSource(body.source);
   const existing = await waitlistByEmail(env.DB, email);
-  if (existing) return Response.json({ ok: true });
+  if (existing) return pendingSignupResponse(request, env, existing);
   const now = Date.now();
   try {
     await insertWaitlist(env.DB, {
@@ -108,11 +112,11 @@ export async function handleWaitlistSignup(request: Request, env: WaitlistEnv): 
     });
   } catch {
     const raced = await waitlistByEmail(env.DB, email);
-    if (raced) return Response.json({ ok: true });
+    if (raced) return pendingSignupResponse(request, env, raced);
     throw new Error("waitlist insert failed");
   }
-  await sendConfirmMail(request, env, email, now);
-  return Response.json({ ok: true });
+  const emailed = await sendConfirmMail(request, env, email, now);
+  return signupJson(emailed);
 }
 
 export async function handleWaitlistConfirm(request: Request, env: WaitlistEnv): Promise<Response> {
@@ -128,12 +132,69 @@ export async function handleWaitlistConfirm(request: Request, env: WaitlistEnv):
   return confirmPage("You're on the list.", home, 200);
 }
 
-async function sendConfirmMail(request: Request, env: WaitlistEnv, email: string, now: number): Promise<void> {
+/** Manual only. Off (404) unless WAITLIST_ADMIN_TOKEN is set. Does not run on a schedule. */
+export async function handleWaitlistResend(request: Request, env: WaitlistEnv): Promise<Response> {
+  const expected = env.WAITLIST_ADMIN_TOKEN?.trim() ?? "";
+  if (!expected) return Response.json({ error: "not found" }, { status: 404 });
+  const header = request.headers.get("Authorization") ?? "";
+  const got = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+  if (!(await adminTokensMatch(got, expected))) {
+    return Response.json({ error: "unauthorized" }, { status: 401 });
+  }
+  if (!originAllowed(request)) return Response.json({ error: "bad origin" }, { status: 403 });
+  const ip = requestIp({ req: { raw: request }, env });
+  const client = ipBucket(ip);
+  if (!(await allowRate(env.DB, `waitlist-resend:ip:${client}`, WAITLIST_IP_MAX, WAITLIST_WINDOW_MS))) {
+    return Response.json({ error: "too many attempts" }, { status: 429 });
+  }
+  if (!waitlistMailEnabled(env)) {
+    return Response.json({ error: "mail not configured" }, { status: 503 });
+  }
+  const body = await readWaitlistBody(request);
+  let rows: WaitlistRow[];
+  if (body.email) {
+    const email = asEmail(body.email);
+    if (!email) return Response.json({ error: "valid email required" }, { status: 400 });
+    const row = await waitlistByEmail(env.DB, email);
+    rows = row && !row.confirmedAt ? [row] : [];
+  } else {
+    rows = await listPendingWaitlist(env.DB, WAITLIST_RESEND_MAX);
+  }
+  const now = Date.now();
+  let sent = 0;
+  let failed = 0;
+  for (const row of rows) {
+    if (await sendConfirmMail(request, env, row.email, now)) sent += 1;
+    else failed += 1;
+  }
+  return Response.json({ ok: true, sent, failed, pending: rows.length });
+}
+
+async function adminTokensMatch(got: string, expected: string): Promise<boolean> {
+  const [a, b] = await Promise.all([sha256hex(got), sha256hex(expected)]);
+  return timingSafeEqual(a, b);
+}
+
+async function pendingSignupResponse(
+  request: Request,
+  env: WaitlistEnv,
+  row: { email: string; confirmedAt: number | null },
+): Promise<Response> {
+  if (row.confirmedAt) return signupJson(false);
+  const emailed = await sendConfirmMail(request, env, row.email, Date.now());
+  return signupJson(emailed);
+}
+
+function signupJson(emailed: boolean): Response {
+  return Response.json({ ok: true, emailed });
+}
+
+async function sendConfirmMail(request: Request, env: WaitlistEnv, email: string, now: number): Promise<boolean> {
   const origin = publicOrigin(env, request.url);
   const canMail = waitlistMailEnabled(env) && origin && waitlistSigningSecret(env);
-  if (!canMail || !origin) return;
+  if (!canMail || !origin) return false;
   const token = await signWaitlistConfirmToken(env, email, now + WAITLIST_CONFIRM_TTL_MS);
-  if (!token) return;
+  if (!token) return false;
   const confirmUrl = `${origin}/api/waitlist/confirm?token=${encodeURIComponent(token)}`;
   try {
     await mailerFor(env).send({
@@ -149,8 +210,9 @@ async function sendConfirmMail(request: Request, env: WaitlistEnv, email: string
         "This link expires in 30 days.",
       ].join("\n"),
     });
+    return true;
   } catch (err) {
-    if (err instanceof MailSendError) return;
+    if (err instanceof MailSendError) return false;
     throw err;
   }
 }

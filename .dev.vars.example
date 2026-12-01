@@ -60,8 +60,10 @@ EGRESS_TEMPLATE_URL=http://127.0.0.1:5173/egress-template
 # HOST_KEY_SECRET, then LIVEKIT_API_SECRET. Set WAITLIST_SECRET on casthop-site.
 # WAITLIST_SECRET=
 # "1" skips the confirmation email. Signup stays pending and is not a member.
-# Use until MAIL_WEBHOOK_URL is set. The form still says you're on the list.
+# Use until MAIL_WEBHOOK_URL is set. The form says the address was saved.
 # WAITLIST_SKIP_CONFIRM_MAIL=1
+# Bearer for POST /api/waitlist/resend (manual flush of pending confirms). Unset = 404.
+# WAITLIST_ADMIN_TOKEN=
 
 # Public site URL for magic-link mail, co-host invites, and GitHub OAuth.
 # Unset locally (loopback Host is used). Set this in production so a spoofed Host cannot mint links to an attacker.

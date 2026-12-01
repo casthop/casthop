@@ -469,6 +469,12 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
       expect: { owner: 400, cohost: 400, guest: 400, signedOut: 400, expired: 400, outsider: 400 },
     },
     {
+      name: "POST waitlist resend missing token",
+      path: "/api/waitlist/resend",
+      init: { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+      expect: { owner: 404, cohost: 404, guest: 404, signedOut: 404, expired: 404, outsider: 404 },
+    },
+    {
       name: "GET callback missing token",
       path: "/api/auth/callback",
       init: { redirect: "manual" },

@@ -73,12 +73,13 @@ Hosts melden sich mit einem E-Mail-Link an. Gäste nie.
 
 ## Gehostete Warteliste
 
-Die Marketing-Site (`casthop-site`) nimmt Einträge für gehostetes Casthop entgegen. Der Studio-Worker hat dieselben Routen. Nur bestätigte Adressen zählen als Mitglieder. Die Bestätigungs-E-Mail ist die einzige Mail dieses Pfads.
+Die Marketing-Site (`casthop-site`) nimmt Einträge für gehostetes Casthop entgegen. Der Studio-Worker hat dieselben Routen. Nur bestätigte Adressen zählen als Mitglieder. Die Bestätigungs-E-Mail ist die einzige Mail dieses Pfads. Ein erneutes Absenden, solange der Eintrag aussteht, schickt die Mail noch einmal (gleiches IP-Limit). Wenn Mail eingerichtet ist, leert `POST /api/waitlist/resend` (oder `bun scripts/waitlist-resend.mjs`) ausstehende Einträge. Das läuft nicht von allein.
 
 | Name | Was es tut | Wann du es änderst | Standard |
 |---|---|---|---|
 | `WAITLIST_SECRET` | HMAC-Geheimnis für Bestätigungslinks. Fallback: `HOST_KEY_SECRET`, dann `LIVEKIT_API_SECRET`. | Auf `casthop-site`, das kein LiveKit-Secret hat. | nicht gesetzt |
-| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` schickt keine Bestätigungs-E-Mail. Der Eintrag bleibt ausstehend. Das Formular sagt trotzdem, du stehst auf der Liste. | Bis `MAIL_WEBHOOK_URL` gesetzt ist, oder in Tests. | nicht gesetzt |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` schickt keine Bestätigungs-E-Mail. Der Eintrag bleibt ausstehend. Das Formular sagt, die Adresse wurde gespeichert. | Bis `MAIL_WEBHOOK_URL` gesetzt ist, oder in Tests. | nicht gesetzt |
+| `WAITLIST_ADMIN_TOKEN` | Bearer-Token für `POST /api/waitlist/resend`. Ohne Token: 404. Schickt Bestätigungs-Mails an ausstehende Einträge (höchstens 25 pro Aufruf). Optional JSON `{ "email": "…" }` für eine Adresse. | Wenn Mail eingerichtet ist, um ausstehende Einträge nachzuholen. Nur manuell. | nicht gesetzt |
 
 Ohne `MAIL_WEBHOOK_URL` und ohne `CASTHOP_DEV=1` wird die Bestätigungs-Mail ebenso übersprungen.
 

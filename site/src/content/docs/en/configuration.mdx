@@ -73,12 +73,13 @@ Hosts sign in with an email link. Guests never need to.
 
 ## Hosted waitlist
 
-The marketing site (`casthop-site`) takes waitlist signups for hosted Casthop. The studio Worker also exposes the same routes. Only confirmed addresses are waitlist members. The confirmation email is the only mail this path sends.
+The marketing site (`casthop-site`) takes waitlist signups for hosted Casthop. The studio Worker also exposes the same routes. Only confirmed addresses are waitlist members. The confirmation email is the only mail this path sends. A later signup while still pending resends that mail (same IP rate limit). After mail is configured, `POST /api/waitlist/resend` (or `bun scripts/waitlist-resend.mjs`) flushes pending rows. Nothing runs that on a schedule.
 
 | Name | What it does | When to change it | Default |
 |---|---|---|---|
 | `WAITLIST_SECRET` | HMAC secret for confirmation links. Falls back to `HOST_KEY_SECRET`, then `LIVEKIT_API_SECRET`. | On `casthop-site`, which has no LiveKit secret. | unset |
-| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` does not send the confirmation email. The signup stays pending. The form still says you're on the list. | Until `MAIL_WEBHOOK_URL` is set, or in tests. | unset |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` does not send the confirmation email. The signup stays pending. The form says the address was saved. | Until `MAIL_WEBHOOK_URL` is set, or in tests. | unset |
+| `WAITLIST_ADMIN_TOKEN` | Bearer token for `POST /api/waitlist/resend`. Off (404) unless set. Sends confirmation mail to pending rows (at most 25 per call). Optional JSON `{ "email": "…" }` for one address. | After mail is configured, to flush pending signups. Manual only. | unset |
 
 If `MAIL_WEBHOOK_URL` is unset and `CASTHOP_DEV` is not `1`, confirmation mail is skipped the same way as the flag.
 

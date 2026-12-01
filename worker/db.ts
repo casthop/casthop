@@ -201,6 +201,8 @@ export const Q = {
   touchApiToken: "UPDATE api_tokens SET last_used_at = ? WHERE id = ?",
   insertWaitlist: "INSERT INTO waitlist (email, use_case, source, created_at, confirmed_at) VALUES (?, ?, ?, ?, NULL)",
   waitlistByEmail: "SELECT email, use_case, source, created_at, confirmed_at FROM waitlist WHERE email = ?",
+  pendingWaitlist:
+    "SELECT email, use_case, source, created_at, confirmed_at FROM waitlist WHERE confirmed_at IS NULL ORDER BY created_at ASC LIMIT ?",
   confirmWaitlist: "UPDATE waitlist SET confirmed_at = ? WHERE email = ? AND confirmed_at IS NULL",
 } as const;
 
@@ -792,4 +794,9 @@ export async function waitlistByEmail(db: D1Database, email: string): Promise<Wa
 export async function confirmWaitlist(db: D1Database, email: string, confirmedAt: number): Promise<boolean> {
   const res = await db.prepare(Q.confirmWaitlist).bind(confirmedAt, email).run();
   return (res.meta.changes ?? 0) > 0;
+}
+
+export async function listPendingWaitlist(db: D1Database, limit: number): Promise<WaitlistRow[]> {
+  const rows = await all<WaitlistDbRow>(db, Q.pendingWaitlist, limit);
+  return rows.map(mapWaitlist);
 }

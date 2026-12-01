@@ -548,6 +548,15 @@ export class FakeD1 implements D1Database {
     if (q === norm(Q.waitlistByEmail)) {
       return { results: this.rows("waitlist").filter((r) => r.email === binds[0]).map(clone), changes: 0 };
     }
+    if (q === norm(Q.pendingWaitlist)) {
+      const limit = Number(binds[0]);
+      const rows = this.rows("waitlist")
+        .filter((r) => r.confirmed_at == null)
+        .sort((a, b) => Number(a.created_at) - Number(b.created_at))
+        .slice(0, Number.isFinite(limit) ? limit : 0)
+        .map(clone);
+      return { results: rows, changes: 0 };
+    }
     if (q === norm(Q.confirmWaitlist)) {
       const [confirmed_at, email] = binds;
       const row = this.rows("waitlist").find((r) => r.email === email && r.confirmed_at == null);

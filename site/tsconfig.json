@@ -1,1 +1,5 @@
-{ "extends": "astro/tsconfigs/strict", "include": [".astro/types.d.ts", "**/*"], "exclude": ["dist", "worker.ts"] }
+{
+  "extends": "astro/tsconfigs/strict",
+  "include": [".astro/types.d.ts", "**/*", "../shared/hosted-offer.ts"],
+  "exclude": ["dist", "worker.ts"]
+}

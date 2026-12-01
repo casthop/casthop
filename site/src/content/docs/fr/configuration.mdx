@@ -73,12 +73,13 @@ Les hôtes se connectent avec un lien envoyé par e-mail. Les invités n’en on
 
 ## Liste d’attente hébergée
 
-Le site marketing (`casthop-site`) prend les inscriptions pour Casthop hébergé. Le Worker du studio expose les mêmes routes. Seules les adresses confirmées sont membres. L’e-mail de confirmation est le seul envoi de ce chemin.
+Le site marketing (`casthop-site`) prend les inscriptions pour Casthop hébergé. Le Worker du studio expose les mêmes routes. Seules les adresses confirmées sont membres. L’e-mail de confirmation est le seul envoi de ce chemin. Une nouvelle inscription tant que l’adresse est en attente renvoie cet e-mail (même limite par IP). Une fois le mail configuré, `POST /api/waitlist/resend` (ou `bun scripts/waitlist-resend.mjs`) relance les inscriptions en attente. Rien ne le lance tout seul.
 
 | Nom | Rôle | Quand le changer | Défaut |
 |---|---|---|---|
 | `WAITLIST_SECRET` | Secret HMAC pour les liens de confirmation. Sinon `HOST_KEY_SECRET`, puis `LIVEKIT_API_SECRET`. | Sur `casthop-site`, qui n’a pas de secret LiveKit. | non défini |
-| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` n’envoie pas l’e-mail de confirmation. L’inscription reste en attente. Le formulaire dit quand même que vous êtes sur la liste. | Tant que `MAIL_WEBHOOK_URL` n’est pas défini, ou dans les tests. | non défini |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` n’envoie pas l’e-mail de confirmation. L’inscription reste en attente. Le formulaire dit que l’adresse a été enregistrée. | Tant que `MAIL_WEBHOOK_URL` n’est pas défini, ou dans les tests. | non défini |
+| `WAITLIST_ADMIN_TOKEN` | Jeton Bearer pour `POST /api/waitlist/resend`. Sans lui : 404. Envoie le mail de confirmation aux inscriptions en attente (25 au plus par appel). JSON optionnel `{ "email": "…" }` pour une adresse. | Une fois le mail configuré, pour relancer les inscriptions en attente. Manuel seulement. | non défini |
 
 Sans `MAIL_WEBHOOK_URL` et sans `CASTHOP_DEV=1`, l’e-mail de confirmation est aussi ignoré.
 

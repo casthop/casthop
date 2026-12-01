@@ -222,6 +222,8 @@ export type Env = {
   WAITLIST_SECRET?: string;
   /** "1" does not send the waitlist confirmation email. Signup stays pending. */
   WAITLIST_SKIP_CONFIRM_MAIL?: string;
+  /** Bearer token for POST /api/waitlist/resend. Unset: that route 404s. */
+  WAITLIST_ADMIN_TOKEN?: string;
   YOUTUBE_API_KEY?: string;
   YOUTUBE_LIVE_CHAT_ID?: string;
   YOUTUBE_VIDEO_ID?: string;

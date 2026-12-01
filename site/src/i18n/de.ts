@@ -65,7 +65,8 @@ const de: SiteMessages = {
   waitlistUseOther: "Anderes",
   waitlistCompany: "Firma",
   waitlistSubmit: "Auf die Warteliste",
-  waitlistSuccess: "Du stehst auf der Liste.",
+  waitlistSuccess: "Schau in dein Postfach und klick den Bestätigungslink. Danach stehst du auf der Liste.",
+  waitlistSaved: "Danke, wir haben deine E-Mail gespeichert. Den Bestätigungslink schicken wir bald.",
   waitlistInvalid: "Gib eine gültige E-Mail an.",
   waitlistError: "Das hat nicht geklappt. Versuch es gleich noch einmal.",
   waitlistPrivacy: "Diese Adresse nutzen wir nur für die gehostete Warteliste.",
@@ -76,7 +77,7 @@ const de: SiteMessages = {
   privacyDescription: "Was Casthop speichert, und wofür E-Mail da ist.",
   privacyWaitlistTitle: "Gehostete Warteliste",
   privacyWaitlistP1:
-    "Wenn du auf die gehostete Warteliste gehst, speichern wir deine E-Mail, die optionale Nutzung, wann du dich eingetragen hast, wann du bestätigt hast, und von welcher Seite du kamst.",
+    "Wenn du auf die gehostete Warteliste gehst, speichern wir deine E-Mail, die optionale Nutzung, wann du dich eingetragen hast, wann du bestätigt hast, und die Sprache der Seite.",
   privacyWaitlistP2:
     "Wir schicken eine Bestätigungs-E-Mail mit einem signierten Link. Nach der Bestätigung bist du auf der Warteliste. An diese Adresse schreiben wir erst wieder, wenn gehostetes Casthop bereit ist, wegen des Founding-Zugangs. Wir verkaufen die Liste nicht. Wir nutzen sie nicht für andere Post.",
   privacyWaitlistP3: "Ohne Bestätigung bleibt der Eintrag ausstehend und zählt nicht als Mitglied.",

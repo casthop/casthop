@@ -20,6 +20,7 @@ const ja: SiteMessages = {
     "Casthop は自分で運用するライブスタジオです。リンクでゲストを呼び、最大6人をステージに上げ、1本の合成映像を YouTube、LinkedIn、X へ送ります。",
   heroRepo: "リポジトリを開く",
   heroDocs: "ドキュメントを読む",
+  heroWaitlist: "ホスト版：ウェイトリストに登録",
   heroAlt:
     "ライブ配信前の Casthop ホストスタジオ。暗いブース、カメラプレビューのある2人のステージ、白いライブ配信ボタン。",
 
@@ -50,6 +51,41 @@ const ja: SiteMessages = {
   ossGithub: "GitHub で見る",
   ossDocs: "セルフホストのドキュメント",
 
+  waitlistEyebrow: "ホスト版",
+  waitlistTitle: "ホスト版 Casthop を準備しています",
+  waitlistP1:
+    "同じオープンソースのスタジオです。サーバーはこちらで動かします。セットアップは不要です。セルフホストは、ずっと無料のままです。",
+  waitlistEmail: "メール",
+  waitlistEmailPh: "you@example.com",
+  waitlistUse: "何に使いますか？",
+  waitlistUseNone: "選ぶ（任意）",
+  waitlistUsePodcast: "ポッドキャスト",
+  waitlistUseWebinars: "ウェビナー",
+  waitlistUseShows: "YouTube / Twitch の番組",
+  waitlistUseOther: "その他",
+  waitlistCompany: "会社",
+  waitlistSubmit: "ウェイトリストに登録",
+  waitlistSuccess: "メールの確認リンクを開いてください。そのあと、リストに入ります。",
+  waitlistSaved: "メールアドレスを保存しました。確認リンクは間もなく送ります。",
+  waitlistInvalid: "正しいメールアドレスを入力してください。",
+  waitlistError: "うまくいきませんでした。少ししてからもう一度。",
+  waitlistPrivacy: "このアドレスは、ホスト版のウェイトリストにだけ使います。",
+  waitlistPrivacyLink: "プライバシー",
+
+  privacyTitle: "プライバシー — Casthop",
+  privacyHeading: "プライバシー",
+  privacyDescription: "Casthop が保存するものと、メールの使い方。",
+  privacyWaitlistTitle: "ホスト版ウェイトリスト",
+  privacyWaitlistP1:
+    "ホスト版のウェイトリストに登録すると、メールアドレス、任意の用途、登録した日時、確認した日時、サイトの言語を保存します。",
+  privacyWaitlistP2:
+    "署名付きリンクの確認メールを送ります。確認するとウェイトリストのメンバーになります。ホスト版 Casthop の準備ができたとき、創設メンバー向けの案内で、そのアドレスにだけもう一度メールします。リストは売りません。ほかの案内には使いません。",
+  privacyWaitlistP3: "確認しない場合、登録は保留のまま、メンバーには数えません。",
+  privacyStudioTitle: "スタジオのアカウント",
+  privacyStudioP1:
+    "セルフホストのスタジオは別です。運営者がメールを設定していれば、そこでのサインインは一度きりのリンクです。ウェイトリストではありません。",
+  privacyCookies: "このサイトは分析や広告のクッキーを使いません。",
+
   footerTagline: "ブラウザで動くオープンソースのライブスタジオ。",
   footerDocs: "ドキュメント",
   footerGettingStarted: "はじめに",
@@ -57,6 +93,7 @@ const ja: SiteMessages = {
   footerConfiguration: "設定",
   footerArchitecture: "アーキテクチャ",
   footerProject: "プロジェクト",
+  footerPrivacy: "プライバシー",
   footerLicense: "Casthop は AGPL-3.0-only でライセンスされています。",
 
   docsChromeTitle: "Casthop ドキュメント",

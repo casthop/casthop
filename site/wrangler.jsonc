@@ -1,9 +1,20 @@
 {
-  // Assets-only Worker for the marketing site. Do not reuse the "casthop" Worker name.
+  // Marketing site Worker. Serves the Astro build and the hosted waitlist API.
+  // Do not reuse the "casthop" Worker name. Bind the same D1 database as the studio Worker.
   "name": "casthop-site",
+  "main": "worker.ts",
   "compatibility_date": "2026-11-25",
   "assets": {
     "directory": "./dist",
-    "html_handling": "auto-trailing-slash"
-  }
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "casthop",
+      "database_id": "local-only-placeholder"
+    }
+  ]
 }

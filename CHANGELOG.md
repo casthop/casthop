@@ -4,6 +4,10 @@ User-facing changes, grouped by tagged release.
 
 ## [Unreleased]
 
+### Added
+
+- Hosted Casthop waitlist on the marketing site, with founding pricing for people who join. Signups stay pending until a confirmation link is clicked. If mail is off, the form says the address was saved; a later signup or a manual resend can send the mail once it is configured. Self-hosting stays free.
+
 ## [0.3.0] - 2026-12-01
 
 Features added since 0.2.0.

@@ -71,6 +71,18 @@ Anfitriões entram com um link por e-mail. Convidados nunca precisam.
 | `MAIL_WEBHOOK_TOKEN` | Enviado como `Authorization: Bearer <token>` em cada chamada do webhook, para o seu serviço de e-mail conferir. | Se o seu webhook de e-mail exige autenticação. | não definido |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Liga o "Sign in with GitHub". Crie um app OAuth no GitHub com o callback `<PUBLIC_ORIGIN>/api/auth/github/callback`. | Se você quer login com GitHub. Sem eles, o botão fica oculto. | não definido |
 
+## Lista de espera hospedada
+
+O site de marketing (`casthop-site`) recebe inscrições para o Casthop hospedado. O Worker do estúdio expõe as mesmas rotas. Só endereços confirmados são membros. O e-mail de confirmação é o único que este caminho envia. Uma inscrição de novo enquanto ainda está pendente reenvia esse e-mail (o mesmo limite por IP). Com o mail configurado, `POST /api/waitlist/resend` (ou `bun scripts/waitlist-resend.mjs`) esvazia as linhas pendentes. Nada dispara isso sozinho.
+
+| Nome | O que faz | Quando mudar | Padrão |
+|---|---|---|---|
+| `WAITLIST_SECRET` | Segredo HMAC dos links de confirmação. Se faltar, `HOST_KEY_SECRET`, depois `LIVEKIT_API_SECRET`. | No `casthop-site`, que não tem segredo do LiveKit. | não definido |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` não envia o e-mail de confirmação. A inscrição fica pendente. O formulário diz que o endereço foi guardado. | Até existir `MAIL_WEBHOOK_URL`, ou em testes. | não definido |
+| `WAITLIST_ADMIN_TOKEN` | Token Bearer para `POST /api/waitlist/resend`. Sem ele, 404. Envia e-mail de confirmação para linhas pendentes (no máximo 25 por chamada). JSON opcional `{ "email": "…" }` para um endereço. | Depois que o mail estiver configurado, para esvaziar pendências. Só na mão. | não definido |
+
+Se `MAIL_WEBHOOK_URL` não estiver definido e `CASTHOP_DEV` não for `1`, o e-mail de confirmação também é pulado.
+
 ## Chat dos sites de streaming
 
 Enquanto você está ao vivo, os comentários desses sites aparecem no chat do estúdio. Anfitriões e co-anfitriões podem fixar um no vídeo. Se não estiver definido, o recurso fica oculto. Nada quebra.

@@ -13,6 +13,7 @@ export type SiteEventName = (typeof SITE_EVENTS)[number];
 
 export const SITE_EVENT_IP_MAX = 40;
 export const SITE_EVENT_WINDOW_MS = SIGNIN_WINDOW_MS;
+export const SITE_EVENT_MAX_BODY = 1024;
 
 export type SiteEventsEnv = {
   DB: D1Database;
@@ -31,7 +32,9 @@ export async function handleSiteEvent(request: Request, env: SiteEventsEnv): Pro
   if (!(await allowRate(env.DB, `site-event:ip:${client}`, SITE_EVENT_IP_MAX, SITE_EVENT_WINDOW_MS))) {
     return Response.json({ error: "too many attempts" }, { status: 429 });
   }
-  const name = await readEventName(request);
+  const raw = await readBodyCapped(request, SITE_EVENT_MAX_BODY);
+  if (!raw) return Response.json({ error: "payload too large" }, { status: 413 });
+  const name = readEventNameFromBytes(raw, request.headers.get("content-type") ?? "");
   if (!name || !isSiteEvent(name)) return Response.json({ error: "unknown event" }, { status: 400 });
   await bumpSiteEvent(env.DB, utcDay(), name);
   return new Response(null, { status: 204 });
@@ -56,15 +59,42 @@ async function tokensMatch(got: string, expected: string): Promise<boolean> {
   return timingSafeEqual(a, b);
 }
 
-async function readEventName(request: Request): Promise<string | null> {
-  const type = request.headers.get("content-type") ?? "";
-  if (type.includes("form")) {
-    const form = await request.formData().catch(() => null);
-    const event = form?.get("event");
-    return typeof event === "string" ? event.trim() : null;
+/** Reads at most `max` bytes. Null if the stream goes over. Does not trust Content-Length. */
+async function readBodyCapped(request: Request, max: number): Promise<Uint8Array | null> {
+  const stream = request.body;
+  if (!stream) return new Uint8Array(0);
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value?.byteLength) continue;
+    if (size + value.byteLength > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+    size += value.byteLength;
   }
-  const text = await request.text().catch(() => "");
-  const trimmed = text.trim();
+  if (chunks.length === 0) return new Uint8Array(0);
+  const first = chunks[0];
+  if (chunks.length === 1 && first) return first;
+  const out = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+function readEventNameFromBytes(raw: Uint8Array, type: string): string | null {
+  const trimmed = new TextDecoder().decode(raw).trim();
+  if (type.includes("form") && !type.includes("multipart")) {
+    const event = new URLSearchParams(trimmed).get("event");
+    return event?.trim() || null;
+  }
   if (!trimmed) return null;
   if (isSiteEvent(trimmed)) return trimmed;
   try {

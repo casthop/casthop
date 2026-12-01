@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { CF_BEACON_SCRIPT_SRC, injectCloudflareBeacon, sanitizeBeaconToken } from "../shared/cf-beacon.ts";
 import { app, StudioDurableObject } from "../worker/index.ts";
 import { confirmWaitlist, insertWaitlist, utcDay } from "../worker/db.ts";
-import { SITE_EVENT_IP_MAX } from "../worker/site-events.ts";
+import { SITE_EVENT_IP_MAX, SITE_EVENT_MAX_BODY } from "../worker/site-events.ts";
 import { DEV_API_KEY, DEV_API_SECRET } from "../worker/security.ts";
 import type { Env } from "../worker/types.ts";
 import siteWorker, { type SiteEnv } from "../site/worker.ts";
@@ -122,6 +122,48 @@ test("site events accept sendBeacon text/plain JSON and reject unknown names", a
   assert.equal(raw.status, 204);
   const unknown = await postEvent(env, JSON.stringify({ event: "home_view" }));
   assert.equal(unknown.status, 400);
+});
+
+function streamBody(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
+}
+
+test("site events accept a body with no Content-Length", async () => {
+  const env = makeEnv();
+  const res = await app.request(
+    `${ORIGIN}/api/event`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: streamBody(new TextEncoder().encode(JSON.stringify({ event: "nav_pricing" }))),
+    },
+    env,
+  );
+  assert.equal(res.status, 204);
+});
+
+test("site events reject a body over 1KB without counting it", async () => {
+  const env = makeEnv({ STATS_SECRET: STATS });
+  const oversized = new TextEncoder().encode("x".repeat(SITE_EVENT_MAX_BODY + 1024));
+  const res = await app.request(
+    `${ORIGIN}/api/event`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: streamBody(oversized),
+    },
+    env,
+  );
+  assert.equal(res.status, 413);
+  const stats = await app.request(`${ORIGIN}/api/stats`, { headers: { Authorization: `Bearer ${STATS}` } }, env);
+  assert.equal(stats.status, 200);
+  const body = await json<{ events: unknown[] }>(stats);
+  assert.deepEqual(body.events, []);
 });
 
 test("site events are rate limited per IP", async () => {

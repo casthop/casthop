@@ -5,6 +5,7 @@ const ja: SiteMessages = {
   brandHome: "Casthop ホーム",
   navMain: "メイン",
   navDocs: "ドキュメント",
+  navPricing: "料金",
   navGithub: "GitHub",
   navGetStarted: "始める",
   navMenu: "メニュー",
@@ -84,7 +85,8 @@ const ja: SiteMessages = {
   privacyStudioTitle: "スタジオのアカウント",
   privacyStudioP1:
     "セルフホストのスタジオは別です。運営者がメールを設定していれば、そこでのサインインは一度きりのリンクです。ウェイトリストではありません。",
-  privacyCookies: "このサイトは分析や広告のクッキーを使いません。",
+  privacyCookies:
+    "このサイトは広告クッキーを使いません。ページビューは Cloudflare Web Analytics に送ることがあります（クッキーなし）。料金とウェイトリストのクリックは日ごとの件数だけで、誰がクリックしたかは保存しません。",
 
   footerTagline: "ブラウザで動くオープンソースのライブスタジオ。",
   footerDocs: "ドキュメント",

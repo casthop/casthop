@@ -5,6 +5,7 @@ const de: SiteMessages = {
   brandHome: "Casthop-Startseite",
   navMain: "Hauptnavigation",
   navDocs: "Docs",
+  navPricing: "Preise",
   navGithub: "GitHub",
   navGetStarted: "Loslegen",
   navMenu: "Menü",
@@ -84,7 +85,8 @@ const de: SiteMessages = {
   privacyStudioTitle: "Studio-Konten",
   privacyStudioP1:
     "Das selbst gehostete Studio ist getrennt. Die Anmeldung dort nutzt einen einmaligen E-Mail-Link, wenn der Betreiber Mail eingerichtet hat. Das ist nicht die Warteliste.",
-  privacyCookies: "Diese Seite nutzt keine Analyse- oder Werbe-Cookies.",
+  privacyCookies:
+    "Diese Seite nutzt keine Werbe-Cookies. Seitenaufrufe können an Cloudflare Web Analytics gehen (ohne Cookies). Klicks auf Preise und den Wartelisten-Link zählen als Tageswerte, ohne wer geklickt hat.",
 
   footerTagline: "Open-Source-Livestudio im Browser.",
   footerDocs: "Docs",

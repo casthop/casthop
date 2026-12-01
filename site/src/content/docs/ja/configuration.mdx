@@ -85,6 +85,21 @@ Egress は LiveKit のサービスです。非表示のスタジオページを�
 
 `EMAIL` バインディングがあるときは、ウェイトリストのメールは Cloudflare Email Sending を使います。なければ `MAIL_WEBHOOK_URL`、その次にローカルのコンソールです。どれもなく `CASTHOP_DEV` も `1` でないときは、フラグと同じく確認メールを送りません。
 
+## マーケティングサイトの計測
+
+`casthop-site` は Worker なので、Cloudflare Web Analytics のゾーン自動挿入は動きません。ページビューとリファラーは、`CF_BEACON_TOKEN` があるとき公式のビーコンだけです。**料金** とヒーローのウェイトリストリンクのクリックは D1 に `nav_pricing` と `hero_waitlist`（日 + 名前 + 件数）として数えます。ホームのページビューはそこに保存しません。
+
+セルフホストでは `CF_BEACON_TOKEN` を空のままにしてください。casthop.com のトークンを入れると、訪問者がそのプロパティに送られます。自分のサイトで Web Analytics を使うなら、自分の Cloudflare アカウントでトークンを作ってそれを設定します。
+
+`GET /api/stats`（Bearer `STATS_SECRET`）は、その日次クリックとウェイトリストの保留・確認済み件数を返します。メールアドレスは返しません。
+
+Content-Security-Policy を足す場合は、`script-src` に `https://static.cloudflareinsights.com`、`connect-src` に `https://cloudflareinsights.com` を許可してください。レイアウトはすでにそうしています。
+
+| 名前 | 役割 | いつ変えるか | 既定 |
+|---|---|---|---|
+| `CF_BEACON_TOKEN` | すべてのサイトページに載せる Cloudflare Web Analytics 用の公開トークン。未設定ならスクリプトなし。 | casthop.com の `casthop-site` Worker だけ、または *自分の* Web Analytics トークンを使うセルフホスト。 | 未設定 |
+| `STATS_SECRET` | `GET /api/stats` 用の Bearer トークン。未設定なら 404。 | クリック数とウェイトリスト件数を読むとき。 | 未設定 |
+
 ## 配信サイトのチャット
 
 ライブ中は、これらのサイトのコメントがスタジオのチャットに表示されます。ホストと共同ホストは、コメントを映像にピン留めできます。未設定の場合、この機能は表示されません。何も壊れません。

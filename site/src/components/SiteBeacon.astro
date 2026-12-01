@@ -1,0 +1,8 @@
+---
+import { cloudflareBeaconSnippet } from "../../../shared/cf-beacon";
+
+const snippet = cloudflareBeaconSnippet(
+  typeof import.meta.env.CF_BEACON_TOKEN === "string" ? import.meta.env.CF_BEACON_TOKEN : "",
+);
+---
+{snippet && <Fragment set:html={snippet} />}

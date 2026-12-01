@@ -109,6 +109,12 @@ export const SCHEMA = [
     created_at INTEGER NOT NULL,
     confirmed_at INTEGER
   )`,
+  `CREATE TABLE IF NOT EXISTS site_events (
+    day TEXT NOT NULL,
+    event TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, event)
+  )`,
 ] as const;
 
 /** The studio list returns at most this many, newest first. */
@@ -204,6 +210,11 @@ export const Q = {
   pendingWaitlist:
     "SELECT email, use_case, source, created_at, confirmed_at FROM waitlist WHERE confirmed_at IS NULL ORDER BY created_at ASC LIMIT ?",
   confirmWaitlist: "UPDATE waitlist SET confirmed_at = ? WHERE email = ? AND confirmed_at IS NULL",
+  countWaitlistPending: "SELECT COUNT(*) AS n FROM waitlist WHERE confirmed_at IS NULL",
+  countWaitlistConfirmed: "SELECT COUNT(*) AS n FROM waitlist WHERE confirmed_at IS NOT NULL",
+  bumpSiteEvent:
+    "INSERT INTO site_events (day, event, count) VALUES (?, ?, 1) ON CONFLICT(day, event) DO UPDATE SET count = count + 1",
+  listSiteEvents: "SELECT day, event, count FROM site_events ORDER BY day DESC, event ASC",
 } as const;
 
 const migrated = new WeakSet<object>();
@@ -799,4 +810,33 @@ export async function confirmWaitlist(db: D1Database, email: string, confirmedAt
 export async function listPendingWaitlist(db: D1Database, limit: number): Promise<WaitlistRow[]> {
   const rows = await all<WaitlistDbRow>(db, Q.pendingWaitlist, limit);
   return rows.map(mapWaitlist);
+}
+
+export function utcDay(now = Date.now()): string {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
+export type SiteEventCount = {
+  day: string;
+  event: string;
+  count: number;
+};
+
+export async function bumpSiteEvent(db: D1Database, day: string, event: string): Promise<void> {
+  await run(db, Q.bumpSiteEvent, day, event);
+}
+
+export async function listSiteEvents(db: D1Database): Promise<SiteEventCount[]> {
+  const rows = await all<SiteEventCount>(db, Q.listSiteEvents);
+  return rows.map((row) => ({
+    day: row.day,
+    event: row.event,
+    count: Number(row.count),
+  }));
+}
+
+export async function waitlistCounts(db: D1Database): Promise<{ pending: number; confirmed: number }> {
+  const pending = (await first<{ n: number }>(db, Q.countWaitlistPending))?.n ?? 0;
+  const confirmed = (await first<{ n: number }>(db, Q.countWaitlistConfirmed))?.n ?? 0;
+  return { pending: Number(pending), confirmed: Number(confirmed) };
 }

@@ -1,7 +1,6 @@
 ---
 import ExtLink from "../ExtLink.astro";
-import LanguageSwitcher from "../LanguageSwitcher.astro";
-import NavMore from "../NavMore.astro";
+import SiteNav from "./SiteNav.astro";
 import { GITHUB } from "../../lib/site";
 import { t, withLocale, type Locale } from "../../i18n";
 
@@ -10,22 +9,7 @@ const { locale } = Astro.props;
 const home = withLocale(locale, "/");
 const privacy = withLocale(locale, "/privacy/");
 ---
-<header class="hv-nav">
-  <div class="hv-nav-in">
-    <a href={home} class="hv-logo" aria-label={t(locale, "brandHome")}><span class="hv-dot" aria-hidden="true"></span>Casthop</a>
-    <nav aria-label={t(locale, "navMain")} class="hv-nav-links">
-      <a class="hv-nav-sec" href={withLocale(locale, "/docs/")}>{t(locale, "navDocs")}</a>
-      <ExtLink class="hv-nav-sec" href={GITHUB}>{t(locale, "navGithub")}</ExtLink>
-      <NavMore label={t(locale, "navMenu")} id="site-nav-more">
-        <a href={withLocale(locale, "/docs/")}>{t(locale, "navDocs")}</a>
-        <ExtLink href={GITHUB}>{t(locale, "navGithub")}</ExtLink>
-        <a href={`${home}#waitlist`}>{t(locale, "heroWaitlist")}</a>
-      </NavMore>
-      <LanguageSwitcher locale={locale} path="/privacy/" label={t(locale, "language")} />
-      <a class="hv-btn hv-btn-quiet hv-nav-cta" href={withLocale(locale, "/docs/getting-started/")}>{t(locale, "navGetStarted")}</a>
-    </nav>
-  </div>
-</header>
+<SiteNav locale={locale} path="/privacy/" />
 
 <main id="main">
   <article class="hv-wrap hv-legal">

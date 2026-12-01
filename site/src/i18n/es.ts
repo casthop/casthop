@@ -5,6 +5,7 @@ const es: SiteMessages = {
   brandHome: "Inicio de Casthop",
   navMain: "Principal",
   navDocs: "Docs",
+  navPricing: "Precios",
   navGithub: "GitHub",
   navGetStarted: "Empezar",
   navMenu: "Menú",
@@ -84,7 +85,8 @@ const es: SiteMessages = {
   privacyStudioTitle: "Cuentas del estudio",
   privacyStudioP1:
     "El estudio autoalojado es aparte. El inicio de sesión allí usa un enlace de un solo uso si el operador tiene correo configurado. Eso no es la lista de espera.",
-  privacyCookies: "Este sitio no usa cookies de analítica ni de publicidad.",
+  privacyCookies:
+    "Este sitio no usa cookies de publicidad. Las vistas de página pueden ir a Cloudflare Web Analytics (sin cookies). Los clics en Precios y en el enlace de la lista se cuentan por día, sin quién hizo clic.",
 
   footerTagline: "Estudio en vivo de código abierto en el navegador.",
   footerDocs: "Documentación",

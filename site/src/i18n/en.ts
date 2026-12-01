@@ -3,6 +3,7 @@ export const en = {
   brandHome: "Casthop home",
   navMain: "Main",
   navDocs: "Docs",
+  navPricing: "Pricing",
   navGithub: "GitHub",
   navGetStarted: "Get started",
   navMenu: "Menu",
@@ -82,7 +83,8 @@ export const en = {
   privacyStudioTitle: "Studio accounts",
   privacyStudioP1:
     "The self-hosted studio is separate. Sign-in there uses a one-time email link if the operator has mail set up. That is not the waitlist.",
-  privacyCookies: "This site does not use analytics or advertising cookies.",
+  privacyCookies:
+    "This site does not use advertising cookies. Page views can go to Cloudflare Web Analytics (no cookies). Clicks on Pricing and the waitlist link are stored as daily totals, without who clicked.",
 
   footerTagline: "Open-source browser live studio.",
   footerDocs: "Docs",

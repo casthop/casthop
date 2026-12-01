@@ -85,6 +85,21 @@ Le site marketing (`casthop-site`) prend les inscriptions pour Casthop hébergé
 
 Si le binding `EMAIL` est présent, le mail de la liste passe par Cloudflare Email Sending. Sinon `MAIL_WEBHOOK_URL`, puis la console locale. Sans cela et sans `CASTHOP_DEV=1`, l’e-mail de confirmation est aussi ignoré.
 
+## Analytique du site marketing
+
+`casthop-site` est un Worker, donc l’injection automatique de zone de Cloudflare Web Analytics ne s’applique pas. Les pages vues et les referrers passent par le snippet officiel si `CF_BEACON_TOKEN` est défini. Les clics sur **Tarifs** et le lien liste d’attente du hero sont comptés dans D1 comme `nav_pricing` et `hero_waitlist` (jour + nom + total). Les vues de la page d’accueil n’y sont pas.
+
+En auto-hébergement, laissez `CF_BEACON_TOKEN` vide. Avec le jeton de casthop.com, vos visiteurs iraient dans cette propriété. Pour votre propre analytique, créez un jeton dans votre compte Cloudflare et utilisez celui-là.
+
+`GET /api/stats` (Bearer `STATS_SECRET`) renvoie ces totaux quotidiens plus les inscriptions en attente et confirmées. Pas d’e-mails.
+
+Si vous ajoutez une Content-Security-Policy, autorisez `https://static.cloudflareinsights.com` dans `script-src` et `https://cloudflareinsights.com` dans `connect-src`. Les layouts le font déjà.
+
+| Nom | Rôle | Quand le changer | Défaut |
+|---|---|---|---|
+| `CF_BEACON_TOKEN` | Jeton public du snippet Cloudflare Web Analytics sur chaque page. Non défini : pas de script. | Seulement sur le Worker `casthop-site` de casthop.com, ou sur un site auto-hébergé avec *votre* jeton Web Analytics. | non défini |
+| `STATS_SECRET` | Jeton Bearer pour `GET /api/stats`. Sans lui : 404. | Pour lire les clics et les totaux de la liste. | non défini |
+
 ## Chat des plateformes de diffusion
 
 Pendant que vous êtes en direct, les commentaires de ces plateformes apparaissent dans le chat du studio. Les hôtes et les co-hôtes peuvent en épingler un sur la vidéo. Non défini, la fonction reste masquée. Rien ne casse.

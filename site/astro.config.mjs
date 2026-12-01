@@ -12,6 +12,9 @@ export default defineConfig({
   },
   build: { format: "directory" },
   vite: {
+    define: {
+      "import.meta.env.CF_BEACON_TOKEN": JSON.stringify(process.env.CF_BEACON_TOKEN ?? ""),
+    },
     server: {
       fs: { allow: [".."] },
     },

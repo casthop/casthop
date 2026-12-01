@@ -8,6 +8,8 @@ User-facing changes, grouped by tagged release.
 
 - Hosted Casthop waitlist on the marketing site, with founding pricing for people who join. Signups stay pending until a confirmation link is clicked. If mail is off, the form says the address was saved; a later signup or a manual resend can send the mail once it is configured. Self-hosting stays free.
 - Waitlist confirmation mail can use a Cloudflare Email Sending `EMAIL` binding. `MAIL_FROM` defaults to `waitlist@casthop.com`.
+- Pricing in the marketing site nav, scrolling to the hosted waitlist.
+- Optional Cloudflare Web Analytics beacon on the marketing site via `CF_BEACON_TOKEN` (unset by default; self-hosters leave it empty).
 
 ## [0.3.0] - 2026-12-01
 

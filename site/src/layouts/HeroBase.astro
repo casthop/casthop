@@ -3,6 +3,8 @@ import "@fontsource-variable/geist-mono";
 import "../styles/fonts.css";
 import "../styles/hero-variants.css";
 import Hreflang from "../components/Hreflang.astro";
+import SiteBeacon from "../components/SiteBeacon.astro";
+import SiteCsp from "../components/SiteCsp.astro";
 import { htmlLang, t, type Locale } from "../i18n";
 import { localeRedirectInline } from "../lib/locale-redirect";
 
@@ -18,6 +20,7 @@ const { locale, path = "/", title = t(locale, "metaTitle"), description = t(loca
     <meta name="description" content={description} />
     <meta name="color-scheme" content="dark" />
     <Hreflang locale={locale} path={path} />
+    <SiteCsp />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <script is:inline set:html={localeRedirectInline} />
@@ -37,5 +40,10 @@ const { locale, path = "/", title = t(locale, "metaTitle"), description = t(loca
   <body class="hv">
     <a class="hv-skip" href="#main">{t(locale, "skip")}</a>
     <slot />
+    <SiteBeacon />
+    <script>
+      import { bindSiteEvents } from "../lib/site-events";
+      bindSiteEvents();
+    </script>
   </body>
 </html>

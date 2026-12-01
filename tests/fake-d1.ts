@@ -29,6 +29,8 @@ export class FakeD1 implements D1Database {
       "used_jtis",
       "service_nonces",
       "api_tokens",
+      "waitlist",
+      "site_events",
     ]) {
       this.tables.set(name, []);
     }
@@ -537,6 +539,61 @@ export class FakeD1 implements D1Database {
         }
       }
       return { results: [], changes };
+    }
+    if (q === norm(Q.insertWaitlist)) {
+      const [email, use_case, source, created_at] = binds;
+      if (this.rows("waitlist").some((r) => r.email === email)) throw new Error("UNIQUE email");
+      this.rows("waitlist").push({ email, use_case, source, created_at, confirmed_at: null });
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.waitlistByEmail)) {
+      return { results: this.rows("waitlist").filter((r) => r.email === binds[0]).map(clone), changes: 0 };
+    }
+    if (q === norm(Q.pendingWaitlist)) {
+      const limit = Number(binds[0]);
+      const rows = this.rows("waitlist")
+        .filter((r) => r.confirmed_at == null)
+        .sort((a, b) => Number(a.created_at) - Number(b.created_at))
+        .slice(0, Number.isFinite(limit) ? limit : 0)
+        .map(clone);
+      return { results: rows, changes: 0 };
+    }
+    if (q === norm(Q.confirmWaitlist)) {
+      const [confirmed_at, email] = binds;
+      const row = this.rows("waitlist").find((r) => r.email === email && r.confirmed_at == null);
+      if (!row) return { results: [], changes: 0 };
+      row.confirmed_at = confirmed_at;
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.countWaitlistPending)) {
+      const n = this.rows("waitlist").filter((r) => r.confirmed_at == null).length;
+      return { results: [{ n }], changes: 0 };
+    }
+    if (q === norm(Q.countWaitlistConfirmed)) {
+      const n = this.rows("waitlist").filter((r) => r.confirmed_at != null).length;
+      return { results: [{ n }], changes: 0 };
+    }
+    if (q === norm(Q.bumpSiteEvent)) {
+      const [day, event] = binds;
+      let row = this.rows("site_events").find((r) => r.day === day && r.event === event);
+      if (!row) {
+        row = { day, event, count: 1 };
+        this.rows("site_events").push(row);
+      } else {
+        row.count = Number(row.count) + 1;
+      }
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.listSiteEvents)) {
+      const rows = this.rows("site_events")
+        .slice()
+        .sort((a, b) => {
+          const day = String(b.day).localeCompare(String(a.day));
+          if (day !== 0) return day;
+          return String(a.event).localeCompare(String(b.event));
+        })
+        .map(clone);
+      return { results: rows, changes: 0 };
     }
     if (q === norm(Q.bumpRate)) {
       const [key, nowBind, , windowBind] = binds;

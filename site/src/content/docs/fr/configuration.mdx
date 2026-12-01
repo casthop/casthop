@@ -71,6 +71,35 @@ Les hôtes se connectent avec un lien envoyé par e-mail. Les invités n’en on
 | `MAIL_WEBHOOK_TOKEN` | Envoyé en `Authorization: Bearer <token>` avec chaque appel du webhook, pour que votre service d’envoi puisse le vérifier. | Si votre webhook d’e-mail demande une authentification. | non défini |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Active « Sign in with GitHub ». Créez une application OAuth sur GitHub avec le callback `<PUBLIC_ORIGIN>/api/auth/github/callback`. | Si vous voulez la connexion GitHub. Non défini, le bouton est masqué. | non défini |
 
+## Liste d’attente hébergée
+
+Le site marketing (`casthop-site`) prend les inscriptions pour Casthop hébergé. Le Worker du studio expose les mêmes routes. Seules les adresses confirmées sont membres. L’e-mail de confirmation est le seul envoi de ce chemin. Une nouvelle inscription tant que l’adresse est en attente renvoie cet e-mail (même limite par IP). Une fois le mail configuré, `POST /api/waitlist/resend` (ou `bun scripts/waitlist-resend.mjs`) relance les inscriptions en attente. Rien ne le lance tout seul.
+
+| Nom | Rôle | Quand le changer | Défaut |
+|---|---|---|---|
+| `WAITLIST_SECRET` | Secret HMAC pour les liens de confirmation. Sinon `HOST_KEY_SECRET`, puis `LIVEKIT_API_SECRET`. | Sur `casthop-site`, qui n’a pas de secret LiveKit. | non défini |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` n’envoie pas l’e-mail de confirmation. L’inscription reste en attente. Le formulaire dit que l’adresse a été enregistrée. | Tant que le mail n’est pas en place, ou dans les tests. | non défini |
+| `WAITLIST_ADMIN_TOKEN` | Jeton Bearer pour `POST /api/waitlist/resend`. Sans lui : 404. Envoie le mail de confirmation aux inscriptions en attente (25 au plus par appel). JSON optionnel `{ "email": "…" }` pour une adresse. | Une fois le mail configuré, pour relancer les inscriptions en attente. Manuel seulement. | non défini |
+| `EMAIL` | Binding `send_email` Cloudflare Email Sending. Pas de restriction de destinataires dans wrangler ; les limites du plan restent. | Sur `casthop-site` (`site/wrangler.jsonc`). | non défini |
+| `MAIL_FROM` | Expéditeur pour le binding `EMAIL`. | Sur `casthop-site`. | `waitlist@casthop.com` |
+
+Si le binding `EMAIL` est présent, le mail de la liste passe par Cloudflare Email Sending. Sinon `MAIL_WEBHOOK_URL`, puis la console locale. Sans cela et sans `CASTHOP_DEV=1`, l’e-mail de confirmation est aussi ignoré.
+
+## Analytique du site marketing
+
+`casthop-site` est un Worker, donc l’injection automatique de zone de Cloudflare Web Analytics ne s’applique pas. Les pages vues et les referrers passent par le snippet officiel si `CF_BEACON_TOKEN` est défini. Les clics sur **Tarifs** et le lien liste d’attente du hero sont comptés dans D1 comme `nav_pricing` et `hero_waitlist` (jour + nom + total). Les vues de la page d’accueil n’y sont pas.
+
+En auto-hébergement, laissez `CF_BEACON_TOKEN` vide. Avec le jeton de casthop.com, vos visiteurs iraient dans cette propriété. Pour votre propre analytique, créez un jeton dans votre compte Cloudflare et utilisez celui-là.
+
+`GET /api/stats` (Bearer `STATS_SECRET`) renvoie ces totaux quotidiens plus les inscriptions en attente et confirmées. Pas d’e-mails.
+
+Si vous ajoutez une Content-Security-Policy, autorisez `https://static.cloudflareinsights.com` dans `script-src` et `https://cloudflareinsights.com` dans `connect-src`. Les layouts le font déjà.
+
+| Nom | Rôle | Quand le changer | Défaut |
+|---|---|---|---|
+| `CF_BEACON_TOKEN` | Jeton public du snippet Cloudflare Web Analytics sur chaque page. Non défini : pas de script. | Seulement sur le Worker `casthop-site` de casthop.com, ou sur un site auto-hébergé avec *votre* jeton Web Analytics. | non défini |
+| `STATS_SECRET` | Jeton Bearer pour `GET /api/stats`. Sans lui : 404. | Pour lire les clics et les totaux de la liste. | non défini |
+
 ## Chat des plateformes de diffusion
 
 Pendant que vous êtes en direct, les commentaires de ces plateformes apparaissent dans le chat du studio. Les hôtes et les co-hôtes peuvent en épingler un sur la vidéo. Non défini, la fonction reste masquée. Rien ne casse.

@@ -1,7 +1,7 @@
 ---
 import ExtLink from "../ExtLink.astro";
-import LanguageSwitcher from "../LanguageSwitcher.astro";
-import NavMore from "../NavMore.astro";
+import SiteNav from "./SiteNav.astro";
+import WaitlistSection from "./WaitlistSection.astro";
 import { GITHUB } from "../../lib/site";
 import { t, withLocale, type Locale } from "../../i18n";
 
@@ -15,21 +15,7 @@ const features = [
   { n: "04", title: t(locale, "feature4Title"), body: t(locale, "feature4Body"), href: withLocale(locale, "/docs/destinations/"), label: t(locale, "feature4Link") },
 ];
 ---
-<header class="hv-nav">
-  <div class="hv-nav-in">
-    <a href={home} class="hv-logo" aria-label={t(locale, "brandHome")}><span class="hv-dot" aria-hidden="true"></span>Casthop</a>
-    <nav aria-label={t(locale, "navMain")} class="hv-nav-links">
-      <a class="hv-nav-sec" href={withLocale(locale, "/docs/")}>{t(locale, "navDocs")}</a>
-      <ExtLink class="hv-nav-sec" href={GITHUB}>{t(locale, "navGithub")}</ExtLink>
-      <NavMore label={t(locale, "navMenu")} id="site-nav-more">
-        <a href={withLocale(locale, "/docs/")}>{t(locale, "navDocs")}</a>
-        <ExtLink href={GITHUB}>{t(locale, "navGithub")}</ExtLink>
-      </NavMore>
-      <LanguageSwitcher locale={locale} path="/" label={t(locale, "language")} />
-      <a class="hv-btn hv-btn-quiet hv-nav-cta" href={withLocale(locale, "/docs/getting-started/")}>{t(locale, "navGetStarted")}</a>
-    </nav>
-  </div>
-</header>
+<SiteNav locale={locale} path="/" />
 
 <main id="main">
   <section class="hv-hero">
@@ -42,6 +28,7 @@ const features = [
       <div class="hv-cta">
         <ExtLink href={GITHUB} class="hv-btn hv-btn-primary">{t(locale, "heroRepo")}</ExtLink>
         <a class="hv-link" href={withLocale(locale, "/docs/getting-started/")}>{t(locale, "heroDocs")} <span aria-hidden="true">→</span></a>
+        <a class="hv-link hv-waitlist-jump" href={`${home}#waitlist`} data-event="hero_waitlist">{t(locale, "heroWaitlist")}</a>
       </div>
     </div>
     <div class="hv-shot-wrap">
@@ -80,6 +67,8 @@ const features = [
         <a class="hv-link" href={withLocale(locale, "/docs/self-hosting/")}>{t(locale, "ossDocs")} <span aria-hidden="true">→</span></a>
       </div>
     </section>
+
+    <WaitlistSection locale={locale} />
   </div>
 </main>
 
@@ -100,6 +89,7 @@ const features = [
       <p class="hv-small hv-label">{t(locale, "footerProject")}</p>
       <ExtLink href={GITHUB}>{t(locale, "navGithub")}</ExtLink>
       <ExtLink href={`${GITHUB}/blob/main/LICENSE`}>AGPL-3.0-only</ExtLink>
+      <a href={withLocale(locale, "/privacy/")}>{t(locale, "footerPrivacy")}</a>
     </nav>
   </div>
   <p class="hv-wrap hv-muted hv-small hv-footer-lic">{t(locale, "footerLicense")}</p>

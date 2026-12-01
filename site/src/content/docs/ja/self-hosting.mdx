@@ -46,7 +46,7 @@ bunx wrangler secret put HOST_KEY_SECRET
 
 `HOST_KEY_SECRET` には、別のランダムな値を使ってください。設定しないと、ホストキーに LiveKit のシークレットが使われるため、あとで LiveKit のキーを変えたときに、既存のスタジオに入れなくなります。
 
-サインインのメールが本物のメールサービスに届くように、`MAIL_WEBHOOK_URL` を設定します。すべての設定項目は [設定](/docs/configuration) にあります。
+サインインのメールが本物のメールサービスに届くように、`MAIL_WEBHOOK_URL` を設定します。マーケティングサイトのホスト版ウェイトリストは、代わりに Cloudflare Email Sending の `EMAIL` バインディング（`site/wrangler.jsonc`）と `MAIL_FROM`（既定は `waitlist@casthop.com`）を使えます。`casthop-site` Worker では `CF_BEACON_TOKEN` を未設定のままにしてください。それは casthop.com の Cloudflare Web Analytics 用で、コピーすると訪問者がそこに送られます。自分のサイトで計測するなら、自分の Cloudflare アカウントのトークンを使います。すべての設定項目は [設定](/docs/configuration) にあります。
 
 ## 5. ビルドとデプロイ
 

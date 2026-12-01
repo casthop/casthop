@@ -71,6 +71,35 @@ Los anfitriones inician sesión con un enlace por correo. Los invitados nunca lo
 | `MAIL_WEBHOOK_TOKEN` | Se envía como `Authorization: Bearer <token>` en cada llamada al webhook, para que tu servicio de correo pueda verificarlo. | Si tu webhook de correo requiere autenticación. | sin definir |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Activa "Sign in with GitHub". Crea una OAuth app en GitHub con el callback `<PUBLIC_ORIGIN>/api/auth/github/callback`. | Si quieres inicio de sesión con GitHub. Sin definir, el botón se oculta. | sin definir |
 
+## Lista de espera alojada
+
+El sitio de marketing (`casthop-site`) recibe altas para Casthop alojado. El Worker del estudio expone las mismas rutas. Solo las direcciones confirmadas son miembros. El correo de confirmación es el único que envía este camino. Un alta repetida mientras sigue pendiente reenvía ese correo (el mismo límite por IP). Cuando el correo está configurado, `POST /api/waitlist/resend` (o `bun scripts/waitlist-resend.mjs`) vacía las filas pendientes. Nada lo ejecuta solo.
+
+| Name | Qué hace | Cuándo cambiarlo | Predeterminado |
+|---|---|---|---|
+| `WAITLIST_SECRET` | Secreto HMAC para los enlaces de confirmación. Si falta, `HOST_KEY_SECRET`, luego `LIVEKIT_API_SECRET`. | En `casthop-site`, que no tiene secreto de LiveKit. | sin definir |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` no envía el correo de confirmación. El alta queda pendiente. El formulario dice que se guardó la dirección. | Hasta que el correo esté activo, o en pruebas. | sin definir |
+| `WAITLIST_ADMIN_TOKEN` | Token Bearer para `POST /api/waitlist/resend`. Sin él, 404. Envía correo de confirmación a filas pendientes (como máximo 25 por llamada). JSON opcional `{ "email": "…" }` para una dirección. | Cuando el correo está configurado, para vaciar altas pendientes. Solo a mano. | sin definir |
+| `EMAIL` | Binding `send_email` de Cloudflare Email Sending. Sin restricción de destinatarios en wrangler; el plan sigue limitando. | En `casthop-site` (`site/wrangler.jsonc`). | sin definir |
+| `MAIL_FROM` | Remitente del binding `EMAIL`. | En `casthop-site`. | `waitlist@casthop.com` |
+
+Si está el binding `EMAIL`, el correo de la lista usa Cloudflare Email Sending. Si no, `MAIL_WEBHOOK_URL`, luego la consola local. Sin eso y sin `CASTHOP_DEV=1`, el correo de confirmación se omite igual que con la bandera.
+
+## Analítica del sitio de marketing
+
+`casthop-site` es un Worker, así que la inyección automática de zona de Cloudflare Web Analytics no corre. Las vistas y los referrers usan el snippet oficial cuando `CF_BEACON_TOKEN` está definido. Los clics en **Precios** y en el enlace de la lista del hero se cuentan en D1 como `nav_pricing` y `hero_waitlist` (día + nombre + total). Las vistas de la home no se guardan ahí.
+
+Quien autoaloja debe dejar `CF_BEACON_TOKEN` vacío. Si pones el token de casthop.com, tus visitas irían a esa propiedad. Si quieres analítica en tu sitio, crea un token en tu cuenta de Cloudflare y usa ese.
+
+`GET /api/stats` (Bearer `STATS_SECRET`) devuelve esos totales diarios más pendientes y confirmados de la lista. No devuelve correos.
+
+Si añades una Content-Security-Policy, permite `https://static.cloudflareinsights.com` en `script-src` y `https://cloudflareinsights.com` en `connect-src`. Los layouts ya lo hacen.
+
+| Name | Qué hace | Cuándo cambiarlo | Predeterminado |
+|---|---|---|---|
+| `CF_BEACON_TOKEN` | Token público del snippet de Cloudflare Web Analytics en cada página. Sin definir: no hay script. | Solo en el Worker `casthop-site` de casthop.com, o en un sitio autoalojado con *tu* token de Web Analytics. | sin definir |
+| `STATS_SECRET` | Token Bearer para `GET /api/stats`. Sin él, 404. | Cuando quieras leer clics y totales de la lista. | sin definir |
+
 ## Chat de los sitios de streaming
 
 Mientras estás en vivo, los comentarios de estos sitios aparecen en el chat del estudio. Los anfitriones y coanfitriones pueden fijar uno en el video. Sin definir, la función queda oculta. No se rompe nada.

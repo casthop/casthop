@@ -1,0 +1,49 @@
+---
+import ExtLink from "../ExtLink.astro";
+import SiteNav from "./SiteNav.astro";
+import { GITHUB } from "../../lib/site";
+import { t, withLocale, type Locale } from "../../i18n";
+
+interface Props { locale: Locale; }
+const { locale } = Astro.props;
+const home = withLocale(locale, "/");
+const privacy = withLocale(locale, "/privacy/");
+---
+<SiteNav locale={locale} path="/privacy/" />
+
+<main id="main">
+  <article class="hv-wrap hv-legal">
+    <h1 class="hv-display hv-display-sm">{t(locale, "privacyHeading")}</h1>
+    <p class="hv-waitlist-copy">{t(locale, "privacyDescription")}</p>
+    <h2 class="hv-legal-h">{t(locale, "privacyWaitlistTitle")}</h2>
+    <p class="hv-waitlist-copy">{t(locale, "privacyWaitlistP1")}</p>
+    <p class="hv-waitlist-copy">{t(locale, "privacyWaitlistP2")}</p>
+    <p class="hv-waitlist-copy">{t(locale, "privacyWaitlistP3")}</p>
+    <h2 class="hv-legal-h">{t(locale, "privacyStudioTitle")}</h2>
+    <p class="hv-waitlist-copy">{t(locale, "privacyStudioP1")}</p>
+    <p class="hv-waitlist-copy">{t(locale, "privacyCookies")}</p>
+  </article>
+</main>
+
+<footer class="hv-footer">
+  <div class="hv-wrap hv-footer-in">
+    <div>
+      <a href={home} class="hv-logo" aria-label={t(locale, "brandHome")}><span class="hv-dot" aria-hidden="true"></span>Casthop</a>
+      <p class="hv-muted hv-small">{t(locale, "footerTagline")}</p>
+    </div>
+    <nav aria-label={t(locale, "footerDocs")} class="hv-footer-col">
+      <p class="hv-small hv-label">{t(locale, "footerDocs")}</p>
+      <a href={withLocale(locale, "/docs/getting-started/")}>{t(locale, "footerGettingStarted")}</a>
+      <a href={withLocale(locale, "/docs/self-hosting/")}>{t(locale, "footerSelfHosting")}</a>
+      <a href={withLocale(locale, "/docs/configuration/")}>{t(locale, "footerConfiguration")}</a>
+      <a href={withLocale(locale, "/docs/architecture/")}>{t(locale, "footerArchitecture")}</a>
+    </nav>
+    <nav aria-label={t(locale, "footerProject")} class="hv-footer-col">
+      <p class="hv-small hv-label">{t(locale, "footerProject")}</p>
+      <ExtLink href={GITHUB}>{t(locale, "navGithub")}</ExtLink>
+      <ExtLink href={`${GITHUB}/blob/main/LICENSE`}>AGPL-3.0-only</ExtLink>
+      <a href={privacy}>{t(locale, "footerPrivacy")}</a>
+    </nav>
+  </div>
+  <p class="hv-wrap hv-muted hv-small hv-footer-lic">{t(locale, "footerLicense")}</p>
+</footer>

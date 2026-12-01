@@ -71,6 +71,35 @@ Hosts sign in with an email link. Guests never need to.
 | `MAIL_WEBHOOK_TOKEN` | Sent as `Authorization: Bearer <token>` with each webhook call, so your mailer can check it. | If your mail webhook needs auth. | unset |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Turns on "Sign in with GitHub". Make an OAuth app on GitHub with the callback `<PUBLIC_ORIGIN>/api/auth/github/callback`. | If you want GitHub sign-in. Unset hides the button. | unset |
 
+## Hosted waitlist
+
+The marketing site (`casthop-site`) takes waitlist signups for hosted Casthop. The studio Worker also exposes the same routes. Only confirmed addresses are waitlist members. The confirmation email is the only mail this path sends. A later signup while still pending resends that mail (same IP rate limit). After mail is configured, `POST /api/waitlist/resend` (or `bun scripts/waitlist-resend.mjs`) flushes pending rows. Nothing runs that on a schedule.
+
+| Name | What it does | When to change it | Default |
+|---|---|---|---|
+| `WAITLIST_SECRET` | HMAC secret for confirmation links. Falls back to `HOST_KEY_SECRET`, then `LIVEKIT_API_SECRET`. | On `casthop-site`, which has no LiveKit secret. | unset |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` does not send the confirmation email. The signup stays pending. The form says the address was saved. | Until mail is on, or in tests. | unset |
+| `WAITLIST_ADMIN_TOKEN` | Bearer token for `POST /api/waitlist/resend`. Off (404) unless set. Sends confirmation mail to pending rows (at most 25 per call). Optional JSON `{ "email": "…" }` for one address. | After mail is configured, to flush pending signups. Manual only. | unset |
+| `EMAIL` | Cloudflare Email Sending `send_email` binding. No recipient restriction in wrangler; plan limits still apply. | On `casthop-site` (`site/wrangler.jsonc`). | unset |
+| `MAIL_FROM` | From address for the `EMAIL` binding. | On `casthop-site`. | `waitlist@casthop.com` |
+
+If the `EMAIL` binding is present, waitlist mail uses Cloudflare Email Sending. Otherwise `MAIL_WEBHOOK_URL`, then the local console. If none of those are on and `CASTHOP_DEV` is not `1`, confirmation mail is skipped the same way as the flag.
+
+## Marketing site analytics
+
+`casthop-site` is a Worker, so Cloudflare Web Analytics zone auto-injection does not run. Page views and referrers use the official beacon snippet when `CF_BEACON_TOKEN` is set. Clicks on **Pricing** and the hero waitlist link are counted in D1 as `nav_pricing` and `hero_waitlist` (day + name + count). Home page views are not stored there.
+
+Self-hosters should leave `CF_BEACON_TOKEN` empty. Setting the casthop.com token would send your visitors to that analytics property. If you want Web Analytics on your own site, create a token in your Cloudflare account and set that.
+
+`GET /api/stats` (Bearer `STATS_SECRET`) returns those daily click totals plus waitlist pending and confirmed counts. It does not return emails.
+
+If you add a Content-Security-Policy, allow `https://static.cloudflareinsights.com` in `script-src` and `https://cloudflareinsights.com` in `connect-src`. The site layouts already do that.
+
+| Name | What it does | When to change it | Default |
+|---|---|---|---|
+| `CF_BEACON_TOKEN` | Public token for the Cloudflare Web Analytics JS snippet on every site page. Unset: no script. | On the casthop.com `casthop-site` Worker only, or on a self-hosted site with *your* Web Analytics token. | unset |
+| `STATS_SECRET` | Bearer token for `GET /api/stats`. Off (404) unless set. | When you want to read click totals and waitlist counts. | unset |
+
 ## Chat from streaming sites
 
 While you are live, comments from these sites show up in the studio chat, including Super Chats, memberships, Twitch subs and bits, and Kick subs. Hosts and co-hosts can pin one onto the video. Unset means the feature stays hidden. Nothing breaks. Paid events use the same settings as chat: YouTube `liveChatMessages.list`, Twitch IRC (`USERNOTICE` and the `bits` tag), and Kick's public chatroom socket. No extra API keys. If Kick stops sending subscription events on the guest feed, those alerts will not appear.

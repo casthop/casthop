@@ -5,6 +5,7 @@ const ptBR: SiteMessages = {
   brandHome: "Página inicial do Casthop",
   navMain: "Principal",
   navDocs: "Docs",
+  navPricing: "Preços",
   navGithub: "GitHub",
   navGetStarted: "Começar",
   navMenu: "Menu",
@@ -20,6 +21,7 @@ const ptBR: SiteMessages = {
     "Casthop é um estúdio ao vivo que você mesmo opera. Chame convidados por um link, coloque até seis no palco e envie um único vídeo final para YouTube, LinkedIn e X.",
   heroRepo: "Abrir o repositório",
   heroDocs: "Ler a documentação",
+  heroWaitlist: "Versão hospedada: entre na lista",
   heroAlt:
     "O estúdio do apresentador no Casthop antes de entrar ao vivo: uma cabine escura, um palco para duas pessoas com prévias de câmera e o botão branco Transmitir ao vivo.",
 
@@ -50,6 +52,42 @@ const ptBR: SiteMessages = {
   ossGithub: "Ver no GitHub",
   ossDocs: "Documentação de self-hosting",
 
+  waitlistEyebrow: "Hospedado",
+  waitlistTitle: "O Casthop hospedado está a caminho",
+  waitlistP1:
+    "O mesmo estúdio open source. A gente opera os servidores; você não configura nada. Self-hosting continua grátis para sempre.",
+  waitlistEmail: "E-mail",
+  waitlistEmailPh: "voce@example.com",
+  waitlistUse: "Para que você usaria?",
+  waitlistUseNone: "Escolha (opcional)",
+  waitlistUsePodcast: "Podcast",
+  waitlistUseWebinars: "Webinars",
+  waitlistUseShows: "Programas no YouTube / Twitch",
+  waitlistUseOther: "Outro",
+  waitlistCompany: "Empresa",
+  waitlistSubmit: "Entrar na lista",
+  waitlistSuccess: "Abra o e-mail e clique no link de confirmação. Depois disso você está na lista.",
+  waitlistSaved: "Obrigado, guardamos seu e-mail. Enviaremos o link de confirmação em breve.",
+  waitlistInvalid: "Digite um e-mail válido.",
+  waitlistError: "Não deu certo. Tente de novo daqui a pouco.",
+  waitlistPrivacy: "Este e-mail só entra na lista de espera hospedada.",
+  waitlistPrivacyLink: "Privacidade",
+
+  privacyTitle: "Privacidade — Casthop",
+  privacyHeading: "Privacidade",
+  privacyDescription: "O que o Casthop guarda, e para que serve o e-mail.",
+  privacyWaitlistTitle: "Lista de espera hospedada",
+  privacyWaitlistP1:
+    "Se você entra na lista de espera hospedada, guardamos o e-mail, o uso opcional que você escolheu, quando se inscreveu, quando confirmou e o idioma do site.",
+  privacyWaitlistP2:
+    "Enviamos um e-mail de confirmação com um link assinado. Depois de confirmar, você está na lista. Só voltamos a escrever para esse endereço quando o Casthop hospedado estiver pronto, sobre o acesso de fundador. Não vendemos a lista. Não usamos para outro e-mail.",
+  privacyWaitlistP3: "Se você não confirmar, a inscrição fica pendente e não conta como membro.",
+  privacyStudioTitle: "Contas do estúdio",
+  privacyStudioP1:
+    "O estúdio self-hosted é separado. O login lá usa um link de e-mail de uso único se o operador tiver e-mail configurado. Isso não é a lista de espera.",
+  privacyCookies:
+    "Este site não usa cookies de publicidade. Visualizações de página podem ir para o Cloudflare Web Analytics (sem cookies). Cliques em Preços e no link da lista são contados por dia, sem quem clicou.",
+
   footerTagline: "Estúdio ao vivo open source no navegador.",
   footerDocs: "Docs",
   footerGettingStarted: "Primeiros passos",
@@ -57,6 +95,7 @@ const ptBR: SiteMessages = {
   footerConfiguration: "Configuração",
   footerArchitecture: "Arquitetura",
   footerProject: "Projeto",
+  footerPrivacy: "Privacidade",
   footerLicense: "O Casthop é licenciado sob AGPL-3.0-only.",
 
   docsChromeTitle: "Docs do Casthop",

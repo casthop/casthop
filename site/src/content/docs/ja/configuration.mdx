@@ -71,6 +71,35 @@ Egress は LiveKit のサービスです。非表示のスタジオページを�
 | `MAIL_WEBHOOK_TOKEN` | Webhook の呼び出しごとに `Authorization: Bearer <token>` として送られ、メール側で検証できます。 | メール Webhook に認証が必要なとき。 | 未設定 |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | 「Sign in with GitHub」を有効にします。GitHub で OAuth アプリを作り、コールバックを `<PUBLIC_ORIGIN>/api/auth/github/callback` にします。 | GitHub でサインインしたいとき。未設定ならボタンは出ません。 | 未設定 |
 
+## ホスト版ウェイトリスト
+
+マーケティングサイト（`casthop-site`）がホスト版 Casthop の登録を受け付けます。スタジオの Worker も同じルートを出します。確認済みのアドレスだけがメンバーです。この経路が送るメールは確認メールだけです。保留のまま再度登録すると、同じ IP 制限のうえで確認メールを再送します。メールを設定したあと、`POST /api/waitlist/resend`（または `bun scripts/waitlist-resend.mjs`）で保留分を送れます。自動では動きません。
+
+| 名前 | 役割 | いつ変えるか | 既定 |
+|---|---|---|---|
+| `WAITLIST_SECRET` | 確認リンク用の HMAC 秘密。なければ `HOST_KEY_SECRET`、その次に `LIVEKIT_API_SECRET`。 | LiveKit の秘密を持たない `casthop-site` で設定します。 | 未設定 |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` で確認メールを送りません。登録は保留のままです。フォームはアドレスを保存したと表示します。 | メールが使えるまで、またはテスト。 | 未設定 |
+| `WAITLIST_ADMIN_TOKEN` | `POST /api/waitlist/resend` 用の Bearer トークン。未設定なら 404。保留中の行に確認メールを送ります（1回あたり最大 25 件）。任意の JSON `{ "email": "…" }` で1件だけ。 | メールを設定したあと、保留分を送るとき。手動のみ。 | 未設定 |
+| `EMAIL` | Cloudflare Email Sending の `send_email` バインディング。wrangler では宛先制限なし。プランの制限は残ります。 | `casthop-site`（`site/wrangler.jsonc`）。 | 未設定 |
+| `MAIL_FROM` | `EMAIL` バインディングの差出人。 | `casthop-site`。 | `waitlist@casthop.com` |
+
+`EMAIL` バインディングがあるときは、ウェイトリストのメールは Cloudflare Email Sending を使います。なければ `MAIL_WEBHOOK_URL`、その次にローカルのコンソールです。どれもなく `CASTHOP_DEV` も `1` でないときは、フラグと同じく確認メールを送りません。
+
+## マーケティングサイトの計測
+
+`casthop-site` は Worker なので、Cloudflare Web Analytics のゾーン自動挿入は動きません。ページビューとリファラーは、`CF_BEACON_TOKEN` があるとき公式のビーコンだけです。**料金** とヒーローのウェイトリストリンクのクリックは D1 に `nav_pricing` と `hero_waitlist`（日 + 名前 + 件数）として数えます。ホームのページビューはそこに保存しません。
+
+セルフホストでは `CF_BEACON_TOKEN` を空のままにしてください。casthop.com のトークンを入れると、訪問者がそのプロパティに送られます。自分のサイトで Web Analytics を使うなら、自分の Cloudflare アカウントでトークンを作ってそれを設定します。
+
+`GET /api/stats`（Bearer `STATS_SECRET`）は、その日次クリックとウェイトリストの保留・確認済み件数を返します。メールアドレスは返しません。
+
+Content-Security-Policy を足す場合は、`script-src` に `https://static.cloudflareinsights.com`、`connect-src` に `https://cloudflareinsights.com` を許可してください。レイアウトはすでにそうしています。
+
+| 名前 | 役割 | いつ変えるか | 既定 |
+|---|---|---|---|
+| `CF_BEACON_TOKEN` | すべてのサイトページに載せる Cloudflare Web Analytics 用の公開トークン。未設定ならスクリプトなし。 | casthop.com の `casthop-site` Worker だけ、または *自分の* Web Analytics トークンを使うセルフホスト。 | 未設定 |
+| `STATS_SECRET` | `GET /api/stats` 用の Bearer トークン。未設定なら 404。 | クリック数とウェイトリスト件数を読むとき。 | 未設定 |
+
 ## 配信サイトのチャット
 
 ライブ中は、これらのサイトのコメントがスタジオのチャットに表示されます。ホストと共同ホストは、コメントを映像にピン留めできます。未設定の場合、この機能は表示されません。何も壊れません。

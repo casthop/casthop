@@ -229,8 +229,20 @@ export type Env = {
   PUBLIC_ORIGIN?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
+  /** Cloudflare Email Sending `send_email` binding. Unset: webhook or console. */
+  EMAIL?: SendEmail;
+  /** From address for the EMAIL binding. Default waitlist@casthop.com. */
+  MAIL_FROM?: string;
   MAIL_WEBHOOK_URL?: string;
   MAIL_WEBHOOK_TOKEN?: string;
+  /** HMAC for hosted waitlist confirm links. Falls back to HOST_KEY_SECRET, then LIVEKIT_API_SECRET. */
+  WAITLIST_SECRET?: string;
+  /** "1" does not send the waitlist confirmation email. Signup stays pending. */
+  WAITLIST_SKIP_CONFIRM_MAIL?: string;
+  /** Bearer token for POST /api/waitlist/resend. Unset: that route 404s. */
+  WAITLIST_ADMIN_TOKEN?: string;
+  /** Bearer token for GET /api/stats. Unset: that route 404s. */
+  STATS_SECRET?: string;
   YOUTUBE_API_KEY?: string;
   YOUTUBE_LIVE_CHAT_ID?: string;
   YOUTUBE_VIDEO_ID?: string;

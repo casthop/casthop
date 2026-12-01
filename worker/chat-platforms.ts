@@ -114,7 +114,7 @@ const TWITCH_SUB = new Set([
   "standardpayforward",
   "communitypayforward",
 ]);
-const TWITCH_GIFT = new Set(["subgift", "anonsubgift", "submysterygift"]);
+const TWITCH_GIFT = new Set(["anonsubgift", "submysterygift", "subgift"]);
 
 function twitchPlan(plan: string): string | undefined {
   if (plan === "Prime") return "Prime";
@@ -125,9 +125,15 @@ function twitchPlan(plan: string): string | undefined {
   return name || undefined;
 }
 
+function twitchGiftNotice(msgId: string, tags: Map<string, string>): boolean {
+  // Mass gifts send submysterygift plus one subgift per recipient sharing this id.
+  if (msgId === "subgift" && tags.get("msg-param-community-gift-id")) return false;
+  return TWITCH_GIFT.has(msgId);
+}
+
 function twitchSubAlert(msgId: string, tags: Map<string, string>): ChatAlert | null {
   const plan = twitchPlan(tags.get("msg-param-sub-plan") ?? "");
-  if (TWITCH_GIFT.has(msgId)) {
+  if (twitchGiftNotice(msgId, tags)) {
     const count = tags.get("msg-param-mass-gift-count") || "";
     const amount = count ? clipAlertField(count) : "";
     return { kind: "giftedMembership", ...(amount ? { amount } : {}), ...(plan ? { tier: plan } : {}) };

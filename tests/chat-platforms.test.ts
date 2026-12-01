@@ -96,6 +96,21 @@ test("twitch: USERNOTICE sub and mystery gift", () => {
   assert.deepEqual(out.messages[1]?.alert, { kind: "giftedMembership", amount: "5", tier: "Tier 1" });
 });
 
+test("twitch: mass gift keeps submysterygift and drops per-recipient subgift", () => {
+  const mystery =
+    "@display-name=Bob;id=mass-1;login=bob;msg-id=submysterygift;msg-param-mass-gift-count=5;msg-param-sub-plan=1000;system-msg=Bob\\sis\\sgifting\\s5\\sTier\\s1\\sSubs;tmi-sent-ts=1700000002000;user-id=9 :tmi.twitch.tv USERNOTICE #chan";
+  const recipient =
+    "@display-name=Bob;id=mass-r1;login=bob;msg-id=subgift;msg-param-community-gift-id=batch-1;msg-param-mass-gift-count=5;msg-param-recipient-display-name=Ada;msg-param-sub-plan=1000;system-msg=Bob\\sgifted\\sa\\sTier\\s1\\ssub\\sto\\sAda!;tmi-sent-ts=1700000002001;user-id=9 :tmi.twitch.tv USERNOTICE #chan";
+  const lone =
+    "@display-name=Bob;id=lone-1;login=bob;msg-id=subgift;msg-param-recipient-display-name=Cam;msg-param-sub-plan=1000;system-msg=Bob\\sgifted\\sa\\sTier\\s1\\ssub\\sto\\sCam!;tmi-sent-ts=1700000003000;user-id=9 :tmi.twitch.tv USERNOTICE #chan";
+  const out = parseTwitch(`${mystery}\r\n${recipient}\r\n${lone}\r\n`);
+  assert.equal(out.messages.length, 2);
+  assert.equal(out.messages[0]?.id, "twitch:mass-1");
+  assert.deepEqual(out.messages[0]?.alert, { kind: "giftedMembership", amount: "5", tier: "Tier 1" });
+  assert.equal(out.messages[1]?.id, "twitch:lone-1");
+  assert.deepEqual(out.messages[1]?.alert, { kind: "giftedMembership", tier: "Tier 1" });
+});
+
 test("twitch: hello requests tags and commands", async () => {
   const session = await twitchAdapter.prepare({ TWITCH_CHANNEL: "c" });
   assert.equal(session.hello[0], "CAP REQ :twitch.tv/tags twitch.tv/commands");

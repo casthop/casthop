@@ -77,6 +77,22 @@ export type PinnedChat = {
   source: ChatMessage["source"];
 };
 
+export type PollStatus = "open" | "closed";
+
+export type PollOption = { label: string; votes: number };
+
+/** Live poll. Vote keys stay off public state. */
+export type PublicPoll = {
+  id: string;
+  question: string;
+  options: PollOption[];
+  status: PollStatus;
+  showOnStream: boolean;
+  startedAt: number;
+  endedAt: number | null;
+  total: number;
+};
+
 /** Live captions are off until the host turns them on. `burn` draws them on the program. */
 export type CaptionSettings = { on: boolean; burn: boolean };
 
@@ -116,6 +132,7 @@ export type IsoTrack = {
 export type RecordingList = {
   mixed: { filename: string; startedAt: number | null } | null;
   captions: CaptionFile | null;
+  polls: PublicPoll[];
   tracks: IsoTrack[];
 };
 
@@ -169,6 +186,12 @@ export type StudioState = {
   kickedIdentities?: string[];
   chat: ChatMessage[];
   pinnedChat?: PinnedChat | null;
+  /** Current poll. Guests see counts so the compositor can draw the bar. */
+  poll?: PublicPoll | null;
+  /** Closed polls kept with the show. Host API only. */
+  polls?: PublicPoll[];
+  /** `source:from` → option index. Not public. */
+  pollVotes?: Record<string, number>;
   captions: CaptionSettings;
   captionLine?: CaptionLine | null;
   /** Epoch ms of 00:00 in the VTT. Copied from liveStartedAt on the first caption write. */
@@ -338,6 +361,8 @@ export type PublicStudio = Omit<
   | "egressRecoveringSince"
   | "destChat"
   | "isoTracks"
+  | "polls"
+  | "pollVotes"
   | "captionBase"
   | "captionChunks"
   | "captionCues"
@@ -353,6 +378,7 @@ export type PublicStudio = Omit<
   livePhase: LivePhase;
   talkback: Talkback | null;
   micChangeRequests: MicChangeRequest[];
+  poll: PublicPoll | null;
 };
 
 export const MAX_ON_STAGE = 6;

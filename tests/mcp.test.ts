@@ -49,6 +49,12 @@ test("MCP tools cover the documented Casthop actions", () => {
     "download_track",
     "get_captions",
     "get_chat",
+    "list_polls",
+    "create_poll",
+    "end_poll",
+    "show_poll",
+    "get_poll",
+    "get_poll_csv",
     "list_clips",
     "download_clip",
     "list_replays",
@@ -110,13 +116,15 @@ test("callTool maps go_live / stop_live / chat onto the Worker API", async () =>
   await callTool(cfg, "go_live", { id: "abc" });
   await callTool(cfg, "stop_live", { id: "abc" });
   await callTool(cfg, "get_chat", { id: "abc" });
+  await callTool(cfg, "list_polls", { id: "abc" });
   await callTool(cfg, "create_studio", { title: "Office hours" });
   assert.equal(seen[0]?.url, "https://casthop.test/api/studios/abc/live");
   assert.equal(seen[0]?.body, JSON.stringify({ live: true }));
   assert.equal(seen[1]?.body, JSON.stringify({ live: false }));
   assert.equal(seen[2]?.url, "https://casthop.test/api/studios/abc/chat");
-  assert.equal(seen[3]?.url, "https://casthop.test/api/studios");
-  assert.equal(seen[3]?.body, JSON.stringify({ title: "Office hours" }));
+  assert.equal(seen[3]?.url, "https://casthop.test/api/studios/abc/polls");
+  assert.equal(seen[4]?.url, "https://casthop.test/api/studios");
+  assert.equal(seen[4]?.body, JSON.stringify({ title: "Office hours" }));
 });
 
 test("download tools write bytes to disk", async () => {

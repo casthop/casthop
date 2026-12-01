@@ -6,6 +6,7 @@ User-facing changes, grouped by tagged release.
 
 ### Added
 
+- Hosts can run a live poll with 2 to 5 options. Viewers vote in YouTube, Twitch, Kick, and studio chat by typing 1, 2, 3 (one vote per viewer per platform). A results bar can be shown on the stream and hidden again. Results stay with the show, with a CSV export from the studio, HTTP API, and MCP server.
 - Hosted Casthop waitlist on the marketing site, with founding pricing for people who join. Signups stay pending until a confirmation link is clicked. If mail is off, the form says the address was saved; a later signup or a manual resend can send the mail once it is configured. Self-hosting stays free.
 - Waitlist confirmation mail can use a Cloudflare Email Sending `EMAIL` binding. `MAIL_FROM` defaults to `waitlist@casthop.com`.
 - Pricing in the marketing site nav, scrolling to the hosted waitlist.

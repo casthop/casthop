@@ -298,6 +298,36 @@ test("API token is scoped to that host's studios and never returns stream keys",
   );
   assert.ok(Array.isArray(chat.messages));
 
+  const polls = await json<{ polls: unknown[] }>(
+    await app.request(`https://casthop.test/api/studios/${id}/polls`, { headers: auth(read.token) }, env),
+  );
+  assert.ok(Array.isArray(polls.polls));
+
+  const pollRead = await app.request(
+    `https://casthop.test/api/studios/${id}/polls`,
+    {
+      method: "POST",
+      headers: { ...auth(read.token), "Content-Type": "application/json" },
+      body: JSON.stringify({ question: "A or B?", options: ["A", "B"] }),
+    },
+    env,
+  );
+  assert.equal(pollRead.status, 403);
+
+  const createWrite = await app.request(
+    `https://casthop.test/api/studios/${id}/polls`,
+    {
+      method: "POST",
+      headers: { ...auth(write.token), "Content-Type": "application/json" },
+      body: JSON.stringify({ question: "A or B?", options: ["A", "B"] }),
+    },
+    env,
+  );
+  assert.equal(createWrite.status, 200, await createWrite.clone().text());
+  const createdPoll = await json<PublicStudio>(createWrite);
+  assert.equal(createdPoll.poll?.question, "A or B?");
+  assert.equal(JSON.stringify(createdPoll).includes("pollVotes"), false);
+
   const captions = await app.request(`https://casthop.test/api/studios/${id}/recordings/captions.vtt`, { headers: auth(read.token) }, env);
   assert.ok(captions.status === 200 || captions.status === 404);
 

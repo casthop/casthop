@@ -1,4 +1,4 @@
-import { composeFrame, pickComposeBackend, pickComposeThread, spawnComposeWorker, type ComposeBackend, type ComposeCaption, type ComposePin } from "./compositor";
+import { composeFrame, pickComposeBackend, pickComposeThread, spawnComposeWorker, type ComposeBackend, type ComposeCaption, type ComposePin, type ComposePoll } from "./compositor";
 import type { ComposeWorkerIn, ComposeWorkerOut } from "./compose-messages";
 import { FRAME_SAMPLE_CAP, pushSample, supportsOffscreenCompose, supportsTrackGenerator, usedSamples } from "./compose-support";
 import { orderedComposeIds, type ComposeTileRole } from "./compose-sources";
@@ -25,6 +25,7 @@ export type ProgramCompose = {
     subtitle: string,
     pin?: ComposePin | null,
     caption?: ComposeCaption | null,
+    poll?: ComposePoll | null,
   ) => void;
   snapshot: () => Promise<ComposeStats>;
   stop: () => void;
@@ -136,8 +137,8 @@ async function startWorker(opts: {
       processors.delete(id);
       post(worker, { type: "remove", id });
     },
-    setMeta: (mode, title, subtitle, pin, caption) => {
-      post(worker, { type: "meta", mode, title, subtitle, pin: pin ?? null, caption: caption ?? null });
+    setMeta: (mode, title, subtitle, pin, caption, poll) => {
+      post(worker, { type: "meta", mode, title, subtitle, pin: pin ?? null, caption: caption ?? null, poll: poll ?? null });
     },
     snapshot: () =>
       new Promise((resolve, reject) => {
@@ -179,6 +180,7 @@ function startMain(opts: {
   let subtitle = opts.subtitle;
   let pin: ComposePin | null = null;
   let caption: ComposeCaption | null = null;
+  let poll: ComposePoll | null = null;
   let backend = opts.backend;
   let raf = 0;
   let busy = false;
@@ -215,6 +217,7 @@ function startMain(opts: {
       subtitle,
       pin,
       caption,
+      poll,
       canvas: opts.canvas,
       width: opts.width,
       height: opts.height,
@@ -265,12 +268,13 @@ function startMain(opts: {
         video.remove();
       }
     },
-    setMeta: (nextMode, nextTitle, nextSubtitle, nextPin, nextCaption) => {
+    setMeta: (nextMode, nextTitle, nextSubtitle, nextPin, nextCaption, nextPoll) => {
       mode = nextMode;
       title = nextTitle;
       subtitle = nextSubtitle;
       pin = nextPin ?? null;
       caption = nextCaption ?? null;
+      poll = nextPoll ?? null;
     },
     snapshot: async () => ({
       thread: "main",

@@ -668,6 +668,45 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
       expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
     },
     {
+      name: "GET polls",
+      path: `/api/studios/${id}/polls`,
+      init: {},
+      expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+      check: (who, body) => {
+        if (who !== "owner" && who !== "cohost") return;
+        const data = body as { polls: unknown[] };
+        assert.ok(Array.isArray(data.polls));
+      },
+    },
+    {
+      name: "GET poll missing",
+      path: `/api/studios/${id}/polls/missing`,
+      init: {},
+      expect: { owner: 404, cohost: 404, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+    },
+    {
+      name: "GET poll csv missing",
+      path: `/api/studios/${id}/polls/missing/csv`,
+      init: {},
+      expect: { owner: 404, cohost: 404, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+    },
+    {
+      name: "POST poll update missing",
+      path: `/api/studios/${id}/polls/missing`,
+      init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ end: true }) },
+      expect: { owner: 404, cohost: 404, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+    },
+    {
+      name: "POST poll create",
+      path: `/api/studios/${id}/polls`,
+      init: {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: "A or B?", options: ["A", "B"] }),
+      },
+      expect: { owner: 200, cohost: 409, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+    },
+    {
       name: "POST live start",
       path: `/api/studios/${id}/live`,
       init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ live: true }) },

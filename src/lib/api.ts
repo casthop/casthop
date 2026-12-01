@@ -4,6 +4,7 @@ import type {
   PublicApiToken,
   PublicClip,
   PublicDestination,
+  PublicPoll,
   PublicReplay,
   PublicStudio,
   RecordingList,
@@ -14,7 +15,7 @@ import type {
 } from "../../worker/types";
 import { seg } from "./path-segment";
 
-export type { ApiTokenScope, PublicApiToken, PublicClip, PublicReplay, PublicStudio, PublicDestination, RecordingList, ReplayVisibility, StudioMember, StudioRecord, ViewerRole };
+export type { ApiTokenScope, PublicApiToken, PublicClip, PublicPoll, PublicReplay, PublicStudio, PublicDestination, RecordingList, ReplayVisibility, StudioMember, StudioRecord, ViewerRole };
 
 /** `cohostInvite`: the signed-in viewer has a co-host invite for this studio to accept. */
 export type StudioView = PublicStudio & { viewerRole: ViewerRole; cohostInvite?: boolean };
@@ -240,6 +241,28 @@ export async function pinChat(id: string, chatId: string | null) {
     method: "POST",
     body: JSON.stringify({ chatId }),
   });
+}
+
+export async function createPoll(id: string, body: { question: string; options: string[] }) {
+  return api<PublicStudio>(`/api/studios/${seg(id)}/polls`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updatePoll(id: string, pollId: string, body: { end?: boolean; show?: boolean }) {
+  return api<PublicStudio>(`/api/studios/${seg(id)}/polls/${seg(pollId)}`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function listPolls(id: string) {
+  return api<{ polls: PublicPoll[] }>(`/api/studios/${seg(id)}/polls`);
+}
+
+export function pollCsvPath(studioId: string, pollId: string) {
+  return `/api/studios/${seg(studioId)}/polls/${seg(pollId)}/csv`;
 }
 
 export type PublicGuestInvite = {

@@ -85,6 +85,21 @@ Die Marketing-Site (`casthop-site`) nimmt Einträge für gehostetes Casthop entg
 
 Ist das `EMAIL`-Binding da, geht die Waitlist-Mail über Cloudflare Email Sending. Sonst `MAIL_WEBHOOK_URL`, dann die lokale Konsole. Ohne das und ohne `CASTHOP_DEV=1` wird die Bestätigungs-Mail ebenso übersprungen.
 
+## Analytics der Marketing-Site
+
+`casthop-site` ist ein Worker, daher greift die automatische Zone-Injection von Cloudflare Web Analytics nicht. Seitenaufrufe und Referrer nutzen das offizielle Beacon-Skript, wenn `CF_BEACON_TOKEN` gesetzt ist. Klicks auf **Preise** und den Wartelisten-Link im Hero werden in D1 als `nav_pricing` und `hero_waitlist` gezählt (Tag + Name + Anzahl). Startseitenaufrufe liegen dort nicht.
+
+Self-Hoster lassen `CF_BEACON_TOKEN` leer. Mit dem Token von casthop.com gingen deine Besucher in diese Analytics-Property. Für eigene Analytics: Token im eigenen Cloudflare-Konto anlegen und den setzen.
+
+`GET /api/stats` (Bearer `STATS_SECRET`) liefert diese Tageswerte plus ausstehende und bestätigte Waitlist-Zahlen. Keine E-Mails.
+
+Wenn du eine Content-Security-Policy setzt, erlaube `https://static.cloudflareinsights.com` in `script-src` und `https://cloudflareinsights.com` in `connect-src`. Die Layouts tun das bereits.
+
+| Name | Was es tut | Wann du es änderst | Standard |
+|---|---|---|---|
+| `CF_BEACON_TOKEN` | Öffentliches Token für das Cloudflare-Web-Analytics-Skript auf jeder Site-Seite. Ungesetzt: kein Skript. | Nur auf dem `casthop-site`-Worker von casthop.com, oder auf einer selbst gehosteten Site mit *deinem* Web-Analytics-Token. | nicht gesetzt |
+| `STATS_SECRET` | Bearer-Token für `GET /api/stats`. Ohne Token: 404. | Wenn du Klickzahlen und Waitlist-Zähler lesen willst. | nicht gesetzt |
+
 ## Chat von Streaming-Seiten
 
 Solange du live bist, erscheinen Kommentare dieser Seiten im Studio-Chat. Hosts und Co-Hosts können einen davon ins Video pinnen. Ohne Wert bleibt die Funktion versteckt. Nichts geht kaputt.

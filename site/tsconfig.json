@@ -1,5 +1,5 @@
 {
   "extends": "astro/tsconfigs/strict",
-  "include": [".astro/types.d.ts", "**/*", "../shared/hosted-offer.ts"],
+  "include": [".astro/types.d.ts", "**/*", "../shared/hosted-offer.ts", "../shared/cf-beacon.ts"],
   "exclude": ["dist", "worker.ts"]
 }

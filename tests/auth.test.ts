@@ -475,6 +475,18 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
       expect: { owner: 404, cohost: 404, guest: 404, signedOut: 404, expired: 404, outsider: 404 },
     },
     {
+      name: "POST site event",
+      path: "/api/event",
+      init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event: "nav_pricing" }) },
+      expect: { owner: 204, cohost: 204, guest: 204, signedOut: 204, expired: 204, outsider: 204 },
+    },
+    {
+      name: "GET site stats missing token",
+      path: "/api/stats",
+      init: {},
+      expect: { owner: 404, cohost: 404, guest: 404, signedOut: 404, expired: 404, outsider: 404 },
+    },
+    {
       name: "GET callback missing token",
       path: "/api/auth/callback",
       init: { redirect: "manual" },

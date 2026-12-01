@@ -5,6 +5,7 @@ const fr: SiteMessages = {
   brandHome: "Accueil Casthop",
   navMain: "Principal",
   navDocs: "Docs",
+  navPricing: "Tarifs",
   navGithub: "GitHub",
   navGetStarted: "Commencer",
   navMenu: "Menu",
@@ -84,7 +85,8 @@ const fr: SiteMessages = {
   privacyStudioTitle: "Comptes du studio",
   privacyStudioP1:
     "Le studio auto-hébergé est à part. La connexion y passe par un lien e-mail à usage unique si l’opérateur a configuré le mail. Ce n’est pas la liste d’attente.",
-  privacyCookies: "Ce site n’utilise pas de cookies d’analyse ni de publicité.",
+  privacyCookies:
+    "Ce site n’utilise pas de cookies publicitaires. Les pages vues peuvent aller à Cloudflare Web Analytics (sans cookies). Les clics sur Tarifs et le lien liste d’attente sont comptés par jour, sans qui a cliqué.",
 
   footerTagline: "Studio live open source dans le navigateur.",
   footerDocs: "Documentation",

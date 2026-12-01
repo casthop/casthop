@@ -85,6 +85,21 @@ O site de marketing (`casthop-site`) recebe inscrições para o Casthop hospedad
 
 Se o binding `EMAIL` existir, o e-mail da lista usa Cloudflare Email Sending. Senão `MAIL_WEBHOOK_URL`, depois o console local. Sem isso e sem `CASTHOP_DEV=1`, o e-mail de confirmação também é pulado.
 
+## Analítica do site de marketing
+
+`casthop-site` é um Worker, então a injeção automática de zona do Cloudflare Web Analytics não roda. Visualizações e referrers usam o snippet oficial quando `CF_BEACON_TOKEN` está definido. Cliques em **Preços** e no link da lista do hero são contados no D1 como `nav_pricing` e `hero_waitlist` (dia + nome + total). Visualizações da home não ficam aí.
+
+Quem faz self-host deve deixar `CF_BEACON_TOKEN` vazio. Se você colocar o token do casthop.com, seus visitantes iriam para essa propriedade. Se quiser Web Analytics no seu site, crie um token na sua conta Cloudflare e use esse.
+
+`GET /api/stats` (Bearer `STATS_SECRET`) devolve esses totais diários mais pendentes e confirmados da lista. Não devolve e-mails.
+
+Se você adicionar uma Content-Security-Policy, permita `https://static.cloudflareinsights.com` em `script-src` e `https://cloudflareinsights.com` em `connect-src`. Os layouts já fazem isso.
+
+| Nome | O que faz | Quando mudar | Padrão |
+|---|---|---|---|
+| `CF_BEACON_TOKEN` | Token público do snippet do Cloudflare Web Analytics em cada página. Sem definir: sem script. | Só no Worker `casthop-site` do casthop.com, ou num site self-hosted com *o seu* token de Web Analytics. | não definido |
+| `STATS_SECRET` | Token Bearer para `GET /api/stats`. Sem ele, 404. | Quando quiser ler cliques e totais da lista. | não definido |
+
 ## Chat dos sites de streaming
 
 Enquanto você está ao vivo, os comentários desses sites aparecem no chat do estúdio. Anfitriões e co-anfitriões podem fixar um no vídeo. Se não estiver definido, o recurso fica oculto. Nada quebra.

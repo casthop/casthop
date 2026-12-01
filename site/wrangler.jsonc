@@ -1,5 +1,6 @@
 {
   // Marketing site Worker. Serves the Astro build and the hosted waitlist API.
+  // Optional public var: CF_BEACON_TOKEN (Cloudflare Web Analytics). Unset = no beacon.
   // Do not reuse the "casthop" Worker name. Bind the same D1 database as the studio Worker.
   "name": "casthop-site",
   "main": "worker.ts",

@@ -37,6 +37,8 @@ export type WaitlistEnv = {
   WAITLIST_SKIP_CONFIRM_MAIL?: string;
   /** Bearer token for POST /api/waitlist/resend. Unset: that route 404s. */
   WAITLIST_ADMIN_TOKEN?: string;
+  /** Bearer token for GET /api/stats. Unset: that route 404s. */
+  STATS_SECRET?: string;
 };
 
 export function waitlistMailEnabled(env: WaitlistEnv): boolean {

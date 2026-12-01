@@ -68,6 +68,12 @@ EGRESS_TEMPLATE_URL=http://127.0.0.1:5173/egress-template
 # WAITLIST_SKIP_CONFIRM_MAIL=1
 # Bearer for POST /api/waitlist/resend (manual flush of pending confirms). Unset = 404.
 # WAITLIST_ADMIN_TOKEN=
+# Public Cloudflare Web Analytics token for the marketing site beacon. Unset = no
+# script. Self-hosters leave this empty (or use a token from their own property).
+# Set only on the casthop.com casthop-site Worker. Do not copy the casthop.com value.
+# CF_BEACON_TOKEN=
+# Bearer for GET /api/stats (daily click totals + waitlist pending/confirmed). Unset = 404.
+# STATS_SECRET=
 
 # Public site URL for magic-link mail, co-host invites, and GitHub OAuth.
 # Unset locally (loopback Host is used). Set this in production so a spoofed Host cannot mint links to an attacker.

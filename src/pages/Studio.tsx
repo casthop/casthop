@@ -27,6 +27,10 @@ import {
   mintToken,
   type PublicGuestInvite,
   pinChat,
+  createPoll,
+  updatePoll,
+  listPolls,
+  pollCsvPath,
   sendChat,
   setDestinations,
   setLayout,
@@ -41,6 +45,7 @@ import {
   captionsDownloadPath,
   isoDownloadPath,
   listRecordings,
+  type PublicPoll,
   type PublicStudio,
   type RecordingList,
   type StudioMember,
@@ -90,7 +95,7 @@ import {
 } from "../../worker/types";
 import { outputPhase } from "../../worker/egress";
 
-type PanelId = "chat" | "destinations" | "lower-third" | "settings" | "recordings";
+type PanelId = "chat" | "destinations" | "lower-third" | "settings" | "recordings" | "polls";
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
 function destStatusLabel(
@@ -1871,6 +1876,25 @@ export function Studio() {
                 {studio.pinnedChat.text}
               </div>
             ) : null}
+            {studio.poll?.showOnStream ? (
+              <div className="pollov" role="status" aria-label={t("pollOverlay")}>
+                <b>{studio.poll.question}</b>
+                {studio.poll.options.map((opt, i) => {
+                  const share = studio.poll && studio.poll.total > 0 ? opt.votes / studio.poll.total : 0;
+                  return (
+                    <div key={`${studio.poll?.id}-${i}`} className="poll-row">
+                      <span className="poll-lab">
+                        {i + 1} {opt.label}
+                      </span>
+                      <span className="poll-bar" aria-hidden="true">
+                        <span style={{ width: `${Math.round(share * 100)}%` }} />
+                      </span>
+                      <span className="poll-pct">{Math.round(share * 100)}%</span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
           </section>
         </div>
 
@@ -2147,6 +2171,15 @@ export function Studio() {
             />
           ) : null}
           {panel === "recordings" && isHost ? <RecordingsPanel studioId={shot ? studio.id : id} /> : null}
+          {panel === "polls" && isHost ? (
+            <PollPanel
+              studio={studio}
+              studioId={shot ? studio.id : id}
+              shot={Boolean(shot)}
+              onError={(msg) => setError(msg)}
+              onStudio={(next) => setStudio((prev) => mergeStudio(prev, next, prev?.viewerRole ?? "guest"))}
+            />
+          ) : null}
           {panel === "settings" && isHost ? (
             <SettingsPanel
               studioId={shot ? studio.id : id}
@@ -2215,6 +2248,20 @@ export function Studio() {
             onClick={() => togglePanel("lower-third")}
           >
             <TypeIcon />
+          </button>
+        ) : null}
+        {isHost ? (
+          <button
+            type="button"
+            className={panel === "polls" ? "on" : undefined}
+            data-testid="rail-polls"
+            title={t("panelPolls")}
+            aria-label={t("panelPolls")}
+            aria-pressed={panel === "polls"}
+            onClick={() => togglePanel("polls")}
+          >
+            <PollIcon />
+            {studio.poll?.status === "open" && panel !== "polls" ? <span className="badge" /> : null}
           </button>
         ) : null}
         {isHost ? (
@@ -2782,6 +2829,206 @@ function LowerThirdPanel({
   );
 }
 
+function PollPanel({
+  studio,
+  studioId,
+  shot,
+  onError,
+  onStudio,
+}: {
+  studio: PublicStudio;
+  studioId: string;
+  shot: boolean;
+  onError: (msg: string) => void;
+  onStudio: (next: PublicStudio) => void;
+}) {
+  const { t } = useI18n();
+  const current = studio.poll ?? null;
+  const [question, setQuestion] = useState("");
+  const [options, setOptions] = useState(["", ""]);
+  const [past, setPast] = useState<PublicPoll[]>([]);
+  const [busy, setBusy] = useState(false);
+  const composing = !current || current.status === "closed";
+
+  useEffect(() => {
+    if (shot) return;
+    let cancelled = false;
+    listPolls(studioId)
+      .then((data) => {
+        if (!cancelled) setPast(data.polls.filter((p) => p.id !== current?.id));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [studioId, shot, current?.id, current?.status, current?.total, current?.showOnStream]);
+
+  async function run(task: () => Promise<PublicStudio>) {
+    setBusy(true);
+    try {
+      onStudio(await task());
+    } catch (err) {
+      onError(err instanceof Error ? err.message : t("errPoll"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="panel-body stack">
+      {current ? (
+        <div className="poll-live">
+          <div className="t">
+            <b>{current.question}</b>
+            <small>
+              {current.status === "open" ? t("pollOpen") : t("pollClosed")}
+              {" · "}
+              {t("pollVotes", { n: current.total })}
+            </small>
+          </div>
+          {current.options.map((opt, i) => {
+            const share = current.total > 0 ? opt.votes / current.total : 0;
+            return (
+              <div key={`${current.id}-${i}`} className="poll-live-row">
+                <span>
+                  {i + 1}. {opt.label}
+                </span>
+                <span className="poll-bar" aria-hidden="true">
+                  <span style={{ width: `${Math.round(share * 100)}%` }} />
+                </span>
+                <span>
+                  {opt.votes} · {Math.round(share * 100)}%
+                </span>
+              </div>
+            );
+          })}
+          <p className="poll-hint">{t("pollVoteHint")}</p>
+          <div className="dest">
+            <div className="t">
+              <b>{t("pollShow")}</b>
+              <small>{t("pollShowLead")}</small>
+            </div>
+            <button
+              type="button"
+              className={`sw${current.showOnStream ? " on" : ""}`}
+              aria-pressed={current.showOnStream}
+              aria-label={current.showOnStream ? t("pollShowOff") : t("pollShowOn")}
+              disabled={busy}
+              onClick={() => {
+                if (shot) {
+                  onStudio({ ...studio, poll: { ...current, showOnStream: !current.showOnStream } });
+                  return;
+                }
+                void run(() => updatePoll(studioId, current.id, { show: !current.showOnStream }));
+              }}
+            />
+          </div>
+          {current.status === "open" ? (
+            <button
+              className="btn ghost"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (shot) {
+                  onStudio({ ...studio, poll: { ...current, status: "closed", endedAt: Date.now() } });
+                  return;
+                }
+                void run(() => updatePoll(studioId, current.id, { end: true }));
+              }}
+            >
+              {t("pollEnd")}
+            </button>
+          ) : (
+            <a className="btn ghost rec-dl" href={pollCsvPath(studioId, current.id)}>
+              {t("pollCsv")}
+            </a>
+          )}
+        </div>
+      ) : (
+        <p className="empty-chat">{t("pollEmpty")}</p>
+      )}
+      {composing ? (
+        <form
+          className="poll-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const labels = options.map((o) => o.trim()).filter(Boolean);
+            if (shot) {
+              onStudio({
+                ...studio,
+                poll: {
+                  id: "shot-poll",
+                  question: question.trim() || t("pollQuestion"),
+                  options: labels.map((label) => ({ label, votes: 0 })),
+                  status: "open",
+                  showOnStream: false,
+                  startedAt: Date.now(),
+                  endedAt: null,
+                  total: 0,
+                },
+              });
+              return;
+            }
+            void run(() => createPoll(studioId, { question: question.trim(), options: labels }));
+          }}
+        >
+          <label>
+            {t("pollQuestion")}
+            <input
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder={t("pollQuestionPlaceholder")}
+              maxLength={120}
+            />
+          </label>
+          {options.map((opt, i) => (
+            <label key={i}>
+              {t("pollOptionN", { n: i + 1 })}
+              <span className="poll-opt">
+                <input value={opt} onChange={(e) => setOptions((prev) => prev.map((row, j) => (j === i ? e.target.value : row)))} maxLength={48} />
+                {options.length > 2 ? (
+                  <button
+                    type="button"
+                    className="btn quiet"
+                    aria-label={t("pollRemoveOption")}
+                    onClick={() => setOptions((prev) => prev.filter((_, j) => j !== i))}
+                  >
+                    ×
+                  </button>
+                ) : null}
+              </span>
+            </label>
+          ))}
+          {options.length < 5 ? (
+            <button type="button" className="btn quiet" onClick={() => setOptions((prev) => [...prev, ""])}>
+              {t("pollAddOption")}
+            </button>
+          ) : null}
+          <button className="btn primary" type="submit" disabled={busy}>
+            {current ? t("pollNew") : t("pollStart")}
+          </button>
+        </form>
+      ) : null}
+      {past.length ? (
+        <div className="poll-past">
+          <span className="lbl">{t("pollPast")}</span>
+          {past.map((row) => (
+            <div key={row.id} className="rec-row">
+              <div className="t">
+                <b>{row.question}</b>
+                <small>{t("pollVotes", { n: row.total })}</small>
+              </div>
+              <a className="btn ghost rec-dl" href={pollCsvPath(studioId, row.id)}>
+                {t("pollCsv")}
+              </a>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function RecordingsPanel({ studioId }: { studioId: string }) {
   const { t, formatDateTime } = useI18n();
   const [data, setData] = useState<RecordingList | null>(null);
@@ -2804,7 +3051,8 @@ function RecordingsPanel({ studioId }: { studioId: string }) {
   }, [studioId]);
 
   const tracks = [...(data?.tracks ?? [])].sort((a, b) => b.startedAt - a.startedAt);
-  const empty = !data?.mixed && !data?.captions && tracks.length === 0;
+  const polls = data?.polls ?? [];
+  const empty = !data?.mixed && !data?.captions && tracks.length === 0 && polls.length === 0;
 
   return (
     <div className="panel-body stack rec-list">
@@ -2820,6 +3068,17 @@ function RecordingsPanel({ studioId }: { studioId: string }) {
           </a>
         </div>
       ) : null}
+      {polls.map((row) => (
+        <div key={row.id} className="rec-row">
+          <div className="t">
+            <b>{row.question}</b>
+            <small>{t("pollVotes", { n: row.total })}</small>
+          </div>
+          <a className="btn ghost rec-dl" href={pollCsvPath(studioId, row.id)}>
+            {t("pollCsv")}
+          </a>
+        </div>
+      ))}
       {data?.mixed?.filename ? (
         <div className="rec-row">
           <div className="t">
@@ -2994,6 +3253,7 @@ function panelLabel(panel: PanelId, t: Translate): string {
   if (panel === "destinations") return t("panelDestinations");
   if (panel === "settings") return t("panelSettings");
   if (panel === "recordings") return t("panelRecordings");
+  if (panel === "polls") return t("panelPolls");
   return t("panelChat");
 }
 
@@ -3091,6 +3351,17 @@ function TypeIcon() {
       <path d="M12 4v16" />
       <path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2" />
       <path d="M9 20h6" />
+    </svg>
+  );
+}
+
+function PollIcon() {
+  return (
+    <svg className="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="M4 19V9" />
+      <path d="M10 19V5" />
+      <path d="M16 19v-7" />
+      <path d="M22 19H2" />
     </svg>
   );
 }

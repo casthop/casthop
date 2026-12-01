@@ -145,6 +145,9 @@ export function EgressTemplate() {
           s.bannerSubtitle || "live",
           s.pinnedChat ? composePinFrom(s.pinnedChat) : null,
           captions.view(s.captions, s.captionLine, Date.now()),
+          s.poll?.showOnStream
+            ? { question: s.poll.question, options: s.poll.options, total: s.poll.total }
+            : null,
         );
       });
       if (token && egressId) void sendEgressBeat(studioId, token, egressId).catch(() => undefined);

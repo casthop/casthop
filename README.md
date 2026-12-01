@@ -17,9 +17,9 @@ Casthop is an open-source live studio that runs in the browser, and you can run 
 - **Wide and vertical together.** Each destination can take 16:9 or a stacked 9:16 version for Shorts, Reels or TikTok.
 - **Recording, replays and clips.** The mixed show is saved as an MP4. Publish it as a private or public replay. While live, Clip saves the last 30 or 60 seconds.
 - **Per-person tracks.** Turn on Separate recordings and each person on stage records their own audio and video in their browser.
-- **Chat.** Studio chat, plus YouTube, Twitch and Kick comments while live, including Super Chats, memberships, and subs. Pin one onto the video.
+- **Chat.** Studio chat, plus YouTube, Twitch and Kick comments while live, including Super Chats, memberships, and subs. Pin one onto the video. Hosts can run a poll that counts votes from every chat.
+- **HTTP API and MCP.** Sign in, create a read or read/write token on the home page, and scripts or agents can list studios, set destinations, go live or stop, and fetch recordings, tracks, clips, captions, chat, and polls. See [API](docs/api.md).
 - **Live captions.** English, off by default. Each speaker is transcribed on their own device and only text reaches the studio. Show them on the stream or keep them off it; a `captions.vtt` is saved for the show.
-- **HTTP API and MCP.** Sign in, create a read or read/write token on the home page, and scripts or agents can list studios, set destinations, go live or stop, and fetch recordings, tracks, clips, captions, and chat. See [API](docs/api.md).
 
 Not done yet: TURN for guests on strict networks, and X and LinkedIn chat.
 

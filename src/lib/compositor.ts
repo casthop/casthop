@@ -14,17 +14,24 @@ let wgpuMod: typeof import("./gpu-compositor") | undefined;
 let wgpuTsMod: typeof import("./webgpu-ts") | undefined;
 export type ComposePin = { name: string; text: string };
 export type ComposeCaption = { name: string; text: string };
+export type ComposePoll = {
+  question: string;
+  options: { label: string; votes: number }[];
+  total: number;
+};
 
 let bannerTitle = "";
 let bannerSubtitle = "";
 let pinned: ComposePin | null = null;
 let captioned: ComposeCaption | null = null;
+let polled: ComposePoll | null = null;
 let scratch: DrawCanvas | null = null;
 
 function overlayFn(ctx: DrawContext, width: number, height: number, portrait: boolean): void {
   drawBanner2d(ctx, bannerTitle, bannerSubtitle, width, height, portrait);
   if (pinned) drawPin2d(ctx, pinned, width, height, portrait);
   if (captioned) drawCaption2d(ctx, captioned, width, height, portrait, pinned !== null);
+  if (polled) drawPoll2d(ctx, polled, width, height, portrait);
 }
 
 function wasmCompositorFor(api: Awaited<ReturnType<typeof loadWasm>>, width: number, height: number): WasmCompositor {
@@ -66,6 +73,7 @@ export async function composeFrame(opts: {
   subtitle: string;
   pin?: ComposePin | null;
   caption?: ComposeCaption | null;
+  poll?: ComposePoll | null;
   canvas: DrawCanvas;
   width?: number;
   height?: number;
@@ -80,6 +88,7 @@ export async function composeFrame(opts: {
   bannerSubtitle = subtitle;
   pinned = opts.pin ?? null;
   captioned = opts.caption ?? null;
+  polled = opts.poll ?? null;
   const overlay = (ctx: DrawContext) => overlayFn(ctx, width, height, portrait);
 
   if (opts.backend === "webgpu") {
@@ -322,6 +331,58 @@ function drawCaption2d(
   ctx.textBaseline = "middle";
   lines.forEach((l, i) => ctx.fillText(l, width / 2, y + pad / 2 + lineH * (i + 0.5)));
   ctx.textAlign = "start";
+}
+
+function drawPoll2d(ctx: DrawContext, poll: ComposePoll, width: number, height: number, portrait: boolean): void {
+  const short = Math.min(width, height);
+  const x = Math.round(width / 24);
+  const y = Math.round(short * 0.04);
+  const w = Math.round(width * (portrait ? 0.9 : 0.4));
+  const pad = Math.round(short * 0.014);
+  const titlePx = Math.round(short * 0.022);
+  const rowH = Math.round(short * 0.034);
+  const n = Math.min(5, poll.options.length);
+  const boxH = pad * 2 + titlePx + 6 + n * rowH;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, boxH, 10);
+  ctx.clip();
+  ctx.fillStyle = "rgba(18,19,22,0.92)";
+  ctx.fill();
+  ctx.fillStyle = "#6d64f7";
+  ctx.fillRect(x, y, 6, boxH);
+  ctx.fillStyle = "#f3f4f6";
+  ctx.font = `600 ${titlePx}px 'Public Sans', sans-serif`;
+  ctx.textBaseline = "middle";
+  ctx.fillText(poll.question, x + 16, y + pad + titlePx / 2);
+  const barX = x + 16;
+  const barW = w - 32;
+  const total = poll.total > 0 ? poll.total : 1;
+  for (let i = 0; i < n; i++) {
+    const opt = poll.options[i];
+    if (!opt) continue;
+    const rowY = y + pad + titlePx + 8 + i * rowH;
+    const share = poll.total > 0 ? opt.votes / total : 0;
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    ctx.beginPath();
+    ctx.roundRect(barX, rowY, barW, rowH - 6, 4);
+    ctx.fill();
+    if (share > 0) {
+      ctx.fillStyle = "rgba(109,100,247,0.85)";
+      ctx.beginPath();
+      ctx.roundRect(barX, rowY, Math.max(4, Math.round(barW * share)), rowH - 6, 4);
+      ctx.fill();
+    }
+    const labelPx = Math.round(short * 0.018);
+    ctx.fillStyle = "#f3f4f6";
+    ctx.font = `500 ${labelPx}px 'Public Sans', sans-serif`;
+    ctx.fillText(`${i + 1}  ${opt.label}`, barX + 8, rowY + (rowH - 6) / 2);
+    const pct = poll.total > 0 ? `${Math.round(share * 100)}%` : "0%";
+    ctx.textAlign = "end";
+    ctx.fillText(pct, barX + barW - 8, rowY + (rowH - 6) / 2);
+    ctx.textAlign = "start";
+  }
+  ctx.restore();
 }
 
 function fillBg(data: Uint8ClampedArray, w: number, h: number, r: number, g: number, b: number): void {

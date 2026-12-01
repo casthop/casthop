@@ -4,6 +4,11 @@ import type { LayoutMode } from "./wasm";
 
 export type ComposePin = { name: string; text: string };
 export type ComposeCaption = { name: string; text: string };
+export type ComposePoll = {
+  question: string;
+  options: { label: string; votes: number }[];
+  total: number;
+};
 
 export type ComposeWorkerIn =
   | {
@@ -17,7 +22,15 @@ export type ComposeWorkerIn =
     }
   | { type: "add"; id: string; readable: ReadableStream<VideoFrame>; role?: ComposeTileRole }
   | { type: "remove"; id: string }
-  | { type: "meta"; mode: LayoutMode; title: string; subtitle: string; pin?: ComposePin | null; caption?: ComposeCaption | null }
+  | {
+      type: "meta";
+      mode: LayoutMode;
+      title: string;
+      subtitle: string;
+      pin?: ComposePin | null;
+      caption?: ComposeCaption | null;
+      poll?: ComposePoll | null;
+    }
   | { type: "snapshot" }
   | { type: "stop" };
 

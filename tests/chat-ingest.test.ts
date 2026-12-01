@@ -461,6 +461,38 @@ test("live studio pulls YouTube comments and host can pin them", async () => {
   assert.equal(unpinned.pinnedChat, null);
 });
 
+test("YouTube chat votes count on an open poll, one per channel", async () => {
+  youtubePolls = 0;
+  const prevText = ytMessage.snippet.displayMessage;
+  const prevAt = ytMessage.snippet.publishedAt;
+  ytMessage.snippet.displayMessage = "2";
+  try {
+    const env = makeEnv({ YOUTUBE_API_KEY: "test-key", YOUTUBE_LIVE_CHAT_ID: "LC_env" });
+    const { id, cookie } = await createStudio(env);
+    env.YOUTUBE_CHAT_STUDIO_ID = id;
+    const started = await json<PublicStudio>(
+      await app.request(
+        `https://casthop.test/api/studios/${id}/polls`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Cookie: cookie },
+          body: JSON.stringify({ question: "A or B?", options: ["A", "B"] }),
+        },
+        env,
+      ),
+    );
+    assert.equal(started.poll?.status, "open");
+    ytMessage.snippet.publishedAt = new Date().toISOString();
+    const after = await goLiveAndWatch(env, id, cookie);
+    assert.equal(after.poll?.options[1]?.votes, 1);
+    assert.equal(after.poll?.total, 1);
+    assert.equal(JSON.stringify(after).includes("pollVotes"), false);
+  } finally {
+    ytMessage.snippet.displayMessage = prevText;
+    ytMessage.snippet.publishedAt = prevAt;
+  }
+});
+
 test("going live without YouTube credentials does not call Google", async () => {
   youtubePolls = 0;
   youtubeBroadcasts = 0;

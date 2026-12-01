@@ -14,8 +14,8 @@ Authorization: Bearer chp_<id>.<secret>
 
 | Scope | What it can do |
 |---|---|
-| `read` | List and get studios, recordings, per-person tracks, clips, replays, `captions.vtt`, and the chat log |
-| `write` | Everything in `read`, plus create a studio, set destinations, go live, and stop |
+| `read` | List and get studios, recordings, per-person tracks, clips, replays, `captions.vtt`, the chat log, and polls |
+| `write` | Everything in `read`, plus create a studio, set destinations, go live or stop, and start or end a poll |
 
 Every call with a token is limited to 120 requests per minute for that token. Go live and stop need `write`.
 
@@ -32,10 +32,15 @@ Base URL is your site (`http://127.0.0.1:5173` locally). JSON unless noted.
 | GET | `/api/studios/:id` | read | State, people, masked destinations. No stream keys |
 | POST | `/api/studios/:id/destinations` | write | Body `{ "destinations": [{ "id", "kind", "label", "url", "enabled", "aspect" }] }`. `kind` is `youtube`, `linkedin`, `x`, or `custom`. `aspect` is `landscape` or `portrait`. Omit `url` to keep the stored key |
 | POST | `/api/studios/:id/live` | write | `{ "live": true }` or `{ "live": false }` |
-| GET | `/api/studios/:id/recordings` | read | Mixed filename (on the Egress machine), captions, per-person tracks |
+| GET | `/api/studios/:id/recordings` | read | Mixed filename (on the Egress machine), captions, polls, per-person tracks |
 | GET | `/api/studios/:id/recordings/iso/:trackId` | read | Download a per-person recording |
 | GET | `/api/studios/:id/recordings/captions.vtt` | read | WebVTT |
 | GET | `/api/studios/:id/chat` | read | `{ "messages": […] }` last 100 lines. Super Chats, memberships and subs include `alert` (`kind`, optional `amount` and `tier`) |
+| GET | `/api/studios/:id/polls` | read | `{ "polls": […] }` current and saved polls |
+| POST | `/api/studios/:id/polls` | write | `{ "question": "…", "options": ["A", "B"] }` (2 to 5). Starts the poll. Viewers vote in chat with `1`, `2`, `3` |
+| GET | `/api/studios/:id/polls/:pollId` | read | One poll with counts |
+| POST | `/api/studios/:id/polls/:pollId` | write | `{ "end": true }` or `{ "show": true }` / `{ "show": false }` for the results bar on the stream |
+| GET | `/api/studios/:id/polls/:pollId/csv` | read | CSV export |
 | GET | `/api/studios/:id/clips` | read | Clips from this studio |
 | GET | `/api/clips/:cid/file` | read | Download a clip |
 | GET | `/api/studios/:id/replays` | read | HLS of the mixed show after ingest |
@@ -95,4 +100,4 @@ Claude Desktop (`claude_desktop_config.json`):
 }
 ```
 
-Replace the path and token. Do not commit the token. Tools: `list_studios`, `create_studio`, `get_studio`, `set_destinations`, `go_live`, `stop_live`, `list_recordings`, `download_track`, `get_captions`, `get_chat`, `list_clips`, `download_clip`, `list_replays`.
+Replace the path and token. Do not commit the token. Tools: `list_studios`, `create_studio`, `get_studio`, `set_destinations`, `go_live`, `stop_live`, `list_recordings`, `download_track`, `get_captions`, `get_chat`, `list_polls`, `create_poll`, `end_poll`, `show_poll`, `get_poll`, `get_poll_csv`, `list_clips`, `download_clip`, `list_replays`.

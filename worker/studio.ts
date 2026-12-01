@@ -15,7 +15,17 @@ import {
   writeVtt,
 } from "./captions";
 import { PlatformHub, platformsConfigured, type PlatformMessage } from "./chat-platforms";
-import { defaultDestinations, destAspectOf, MAX_ON_STAGE, type CaptionCue, type Env, type IsoTrack, type LayoutId, type StudioState } from "./types";
+import {
+  applyPollVotes,
+  endPoll,
+  findPoll,
+  listedPolls,
+  parsePollCreate,
+  setPollShow,
+  startNewPoll,
+  writePollCsv,
+} from "./polls";
+import { defaultDestinations, destAspectOf, MAX_ON_STAGE, type CaptionCue, type ChatMessage, type Env, type IsoTrack, type LayoutId, type StudioState } from "./types";
 import {
   ISO_CHUNK_MAX_BYTES,
   ISO_RESERVATION_TTL_MS,
@@ -154,6 +164,9 @@ const UNLOCKED_ACTIONS = new Set([
   // Caption intake only buffers; the flush takes the lock.
   "caption",
   "captions-get",
+  "polls-list",
+  "poll-get",
+  "poll-csv",
 ]);
 
 export class StudioDurableObject {
@@ -272,6 +285,9 @@ export class StudioDurableObject {
         micChangeRequests: [],
         chat: [],
         pinnedChat: null,
+        poll: null,
+        polls: [],
+        pollVotes: {},
         captions: defaultCaptions(),
         createdAt: now,
       };
@@ -607,6 +623,7 @@ export class StudioDurableObject {
           ? { filename: mixedFilename(state.recordingPath), startedAt: state.liveStartedAt }
           : null,
         captions: state.captionCues ? { filename: CAPTION_VTT_FILE, cues: state.captionCues } : null,
+        polls: listedPolls(state),
         tracks: [...(state.isoTracks ?? [])],
       });
     }
@@ -742,21 +759,75 @@ export class StudioDurableObject {
       return this.captionFile(state);
     }
 
+    if (action === "poll-create") {
+      if (!isHost) return json({ error: "host key required" }, 403);
+      if (state.poll?.status === "open") return json({ error: "poll already open" }, 409);
+      const parsed = parsePollCreate(body);
+      if (!parsed) return json({ error: "question and 2 to 5 options required" }, 400);
+      const poll = startNewPoll(state, parsed);
+      if (!poll) return json({ error: "poll already open" }, 409);
+      await this.putState(state);
+      return json(publicState(state, { includeUrls: true }));
+    }
+
+    if (action === "poll-update") {
+      if (!isHost) return json({ error: "host key required" }, 403);
+      const pollId = typeof body.pollId === "string" ? body.pollId : "";
+      if (!state.poll || (pollId && state.poll.id !== pollId)) return json({ error: "poll not found" }, 404);
+      if (body.end === true) {
+        if (!endPoll(state)) return json({ error: "poll is not open" }, 400);
+      } else if (body.show === true || body.show === false) {
+        setPollShow(state, body.show);
+      } else {
+        return json({ error: "end or show required" }, 400);
+      }
+      await this.putState(state);
+      return json(publicState(state, { includeUrls: true }));
+    }
+
+    if (action === "polls-list") {
+      if (!isHost) return json({ error: "host key required" }, 403);
+      return json({ polls: listedPolls(state) });
+    }
+
+    if (action === "poll-get") {
+      if (!isHost) return json({ error: "host key required" }, 403);
+      const pollId = typeof body.pollId === "string" ? body.pollId : "";
+      const poll = findPoll(state, pollId);
+      if (!poll) return json({ error: "poll not found" }, 404);
+      return json({ poll });
+    }
+
+    if (action === "poll-csv") {
+      if (!isHost) return json({ error: "host key required" }, 403);
+      const pollId = typeof body.pollId === "string" ? body.pollId : "";
+      const poll = findPoll(state, pollId);
+      if (!poll) return json({ error: "poll not found" }, 404);
+      return new Response(writePollCsv(poll), {
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="poll-${poll.id}.csv"`,
+        },
+      });
+    }
+
     if (action === "chat") {
       const person = await this.chatAuthor(state, body, isHost);
       if (!person) return json({ error: "chat auth required" }, 403);
       if (!this.allowChat(person.identity)) return json({ error: "slow down" }, 429);
       const trimmed = asChatText(body.text);
       if (!trimmed) return json({ error: "empty" }, 400);
-      state.chat.push({
+      const msg = {
         id: crypto.randomUUID(),
         from: person.identity,
         name: person.name,
         text: trimmed,
         at: Date.now(),
-        source: "studio",
-      });
+        source: "studio" as const,
+      };
+      state.chat.push(msg);
       state.chat = state.chat.slice(-100);
+      applyPollVotes(state, [msg]);
       await this.putState(state);
       return json(publicState(state, { includeUrls: false }));
     }
@@ -795,15 +866,17 @@ export class StudioDurableObject {
         if (!this.allowChat(person.identity)) return;
         const text = asChatText(parsed.text);
         if (!text) return;
-        state.chat.push({
+        const msg = {
           id: crypto.randomUUID(),
           from: person.identity,
           name: person.name,
           text,
           at: Date.now(),
-          source: "studio",
-        });
+          source: "studio" as const,
+        };
+        state.chat.push(msg);
         state.chat = state.chat.slice(-100);
+        applyPollVotes(state, [msg]);
         await this.putState(state);
       });
     }
@@ -1170,6 +1243,7 @@ export class StudioDurableObject {
       const fresh = msgs.filter((m) => !seen.has(m.id) && seen.add(m.id));
       if (!fresh.length) return;
       state.chat = [...state.chat, ...fresh].slice(-100);
+      applyPollVotes(state, fresh);
       await this.putState(state);
     }).catch((err) => console.warn("platform chat write", err));
   }
@@ -1291,12 +1365,15 @@ export class StudioDurableObject {
         return;
       }
       const seen = new Set(fresh.chat.map((m) => m.id));
+      const added: ChatMessage[] = [];
       for (const msg of page.comments) {
         if (seen.has(msg.id)) continue;
         fresh.chat.push(msg);
         seen.add(msg.id);
+        added.push(msg);
       }
       fresh.chat = fresh.chat.slice(-100);
+      applyPollVotes(fresh, added);
       const nextPollAt = now + page.pollAfterMs;
       fresh.destChat = { youtube: { liveChatId, pageToken: page.pageToken, nextPollAt } };
       await this.putState(fresh);

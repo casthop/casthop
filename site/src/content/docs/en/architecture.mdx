@@ -52,7 +52,7 @@ The app is a Hono Worker with one Durable Object per studio (stage, layout, chat
 
 ## Destination chat
 
-While live, the studio Durable Object reads YouTube (`liveChatMessages.list`), Twitch and Kick chat when their settings are present (`worker/chat-ingest.ts`, `worker/chat-platforms.ts`). Comments and paid events (Super Chats, Super Stickers, new members, gifted memberships, Twitch subs and bits, Kick subs) join the in-room chat list. Hosts and co-hosts can pin one onto the Canvas2D overlay. The YouTube poll cursor is left out of public studio state. X and LinkedIn are not read.
+While live, the studio Durable Object reads YouTube (`liveChatMessages.list`), Twitch and Kick chat when their settings are present (`worker/chat-ingest.ts`, `worker/chat-platforms.ts`). Comments and paid events (Super Chats, Super Stickers, new members, gifted memberships, Twitch subs and bits, Kick subs) join the in-room chat list. Hosts and co-hosts can pin one onto the Canvas2D overlay. An open poll counts votes from those comments and from studio chat (viewers type 1, 2, 3). Vote keys stay off public studio state. The YouTube poll cursor is left out of public studio state. X and LinkedIn are not read.
 
 ## Live badge
 

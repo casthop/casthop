@@ -1,4 +1,4 @@
-import { composeFrame, type ComposeBackend } from "../lib/compositor";
+import { composeFrame, type ComposeBackend, type ComposePoll } from "../lib/compositor";
 import type { ComposeWorkerIn, ComposeWorkerOut } from "../lib/compose-messages";
 import { FRAME_SAMPLE_CAP, pushSample, usedSamples } from "../lib/compose-support";
 import { orderedComposeIds, type ComposeTileRole } from "../lib/compose-sources";
@@ -21,6 +21,7 @@ let title = "Casthop";
 let subtitle = "live";
 let pin: { name: string; text: string } | null = null;
 let caption: { name: string; text: string } | null = null;
+let poll: ComposePoll | null = null;
 let writer: WritableStreamDefaultWriter<VideoFrame> | null = null;
 let busy = false;
 let timer = 0;
@@ -67,6 +68,7 @@ async function composeOnce(): Promise<void> {
     subtitle,
     pin,
     caption,
+    poll,
     canvas,
     width: canvas.width,
     height: canvas.height,
@@ -187,6 +189,7 @@ self.onmessage = (ev: MessageEvent<ComposeWorkerIn>) => {
     subtitle = msg.subtitle;
     pin = msg.pin ?? null;
     caption = msg.caption ?? null;
+    poll = msg.poll ?? null;
     return;
   }
   if (msg.type === "snapshot") {

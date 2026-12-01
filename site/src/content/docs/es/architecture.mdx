@@ -52,7 +52,7 @@ La app es un Worker de Hono con un Durable Object por estudio (escenario, layout
 
 ## Chat de los destinos
 
-Mientras estás en vivo, el Durable Object del estudio lee el chat de YouTube (`liveChatMessages.list`), Twitch y Kick cuando están configurados (`worker/chat-ingest.ts`, `worker/chat-platforms.ts`). Los comentarios se suman a la lista de chat de la sala. Los anfitriones y coanfitriones pueden fijar uno en el overlay de Canvas2D. El cursor de sondeo de YouTube no aparece en el estado público del estudio. X y LinkedIn no se leen.
+Mientras estás en vivo, el Durable Object del estudio lee el chat de YouTube (`liveChatMessages.list`), Twitch y Kick cuando están configurados (`worker/chat-ingest.ts`, `worker/chat-platforms.ts`). Los comentarios y los eventos de pago (Super Chats, membresías, subs y bits de Twitch, subs de Kick) se suman a la lista de chat de la sala. Los anfitriones y coanfitriones pueden fijar uno en el overlay de Canvas2D. El cursor de sondeo de YouTube no aparece en el estado público del estudio. X y LinkedIn no se leen.
 
 ## Insignia Live
 

@@ -62,6 +62,15 @@ export function shotStudio(shot: ShotState): StudioView {
       { id: "c2", from: "yt-pedro", name: "pedro.dev", text: "Will you share the repo link?", at, source: "youtube" },
       { id: "c3", from: "yt-lu", name: "lu.martins", text: "Joining from Recife 👋", at, source: "youtube" },
       { id: "c4", from: "g-marco", name: "Marco Lima", text: "Link is in the description.", at, source: "studio" },
+      {
+        id: "c5",
+        from: "yt-mia",
+        name: "mia",
+        text: "Keep going!",
+        at,
+        source: "youtube",
+        alert: { kind: "superChat", amount: "$5.00" },
+      },
     ],
     pinnedChat: live
       ? { id: "c2", name: "pedro.dev", text: "Will you share the repo link?", source: "youtube" }

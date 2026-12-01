@@ -78,7 +78,16 @@ import {
 import { CAPTION_SHOW_MS } from "../../worker/captions";
 import { seg } from "../lib/path-segment";
 import { guestSocketProtocols, isHostIdentity } from "../../worker/security";
-import { destAspectOf, type DestAspect, type IsoTrack, type LayoutId, type ParticipantInfo, type PublicDestination } from "../../worker/types";
+import { chatAlertMarker } from "../../worker/chat-alert";
+import {
+  destAspectOf,
+  type ChatAlert,
+  type DestAspect,
+  type IsoTrack,
+  type LayoutId,
+  type ParticipantInfo,
+  type PublicDestination,
+} from "../../worker/types";
 import { outputPhase } from "../../worker/egress";
 
 type PanelId = "chat" | "destinations" | "lower-third" | "settings" | "recordings";
@@ -150,13 +159,32 @@ function destGlyph(kind: string): string {
   return "RTMP";
 }
 
-function pinWho(pin: { name: string; source: string }): string {
-  if (pin.source === "youtube") return `${pin.name} · YouTube`;
-  if (pin.source === "twitch") return `${pin.name} · Twitch`;
-  if (pin.source === "kick") return `${pin.name} · Kick`;
-  if (pin.source === "linkedin") return `${pin.name} · LinkedIn`;
-  if (pin.source === "x") return `${pin.name} · X`;
-  return pin.name;
+function pinWho(pin: { name: string; source: string; alert?: ChatAlert }): string {
+  const extra = chatAlertMarker(pin.alert);
+  let who = pin.name;
+  if (pin.source === "youtube") who = `${pin.name} · YouTube`;
+  else if (pin.source === "twitch") who = `${pin.name} · Twitch`;
+  else if (pin.source === "kick") who = `${pin.name} · Kick`;
+  else if (pin.source === "linkedin") who = `${pin.name} · LinkedIn`;
+  else if (pin.source === "x") who = `${pin.name} · X`;
+  return extra ? `${who} · ${extra}` : who;
+}
+
+type ChatFilter = "all" | "chat" | "alerts";
+
+function alertKindKey(kind: ChatAlert["kind"]): MessageKey {
+  if (kind === "superChat") return "alertSuperChat";
+  if (kind === "superSticker") return "alertSuperSticker";
+  if (kind === "member") return "alertMember";
+  if (kind === "giftedMembership") return "alertGift";
+  if (kind === "sub") return "alertSub";
+  return "alertBits";
+}
+
+function alertChip(alert: ChatAlert, t: Translate): string {
+  const marker = chatAlertMarker(alert);
+  const kind = t(alertKindKey(alert.kind));
+  return marker ? `${kind} ${marker}` : kind;
 }
 
 function tileTone(index: number): "cam1" | "cam2" | "cam3" {
@@ -1309,7 +1337,12 @@ export function Studio() {
         if (!prev) return prev;
         if (!chatId) return { ...prev, pinnedChat: null };
         const m = prev.chat.find((c) => c.id === chatId);
-        return { ...prev, pinnedChat: m ? { id: m.id, name: m.name, text: m.text, source: m.source } : null };
+        return {
+          ...prev,
+          pinnedChat: m
+            ? { id: m.id, name: m.name, text: m.text, source: m.source, ...(m.alert ? { alert: m.alert } : {}) }
+            : null,
+        };
       });
       return;
     }
@@ -2519,16 +2552,45 @@ function ChatPanel({
   onPin: (id: string | null) => void;
 }) {
   const { t, formatDateTime } = useI18n();
+  const [filter, setFilter] = useState<ChatFilter>("all");
+  const visible = studio.chat.filter((m) => {
+    if (filter === "alerts") return Boolean(m.alert);
+    if (filter === "chat") return !m.alert;
+    return true;
+  });
+  const empty = visible.length === 0 ? (filter === "alerts" ? t("chatEmptyAlerts") : t("chatEmpty")) : null;
   return (
     <>
+      <div className="chat-filter" role="group" aria-label={t("chatFilter")}>
+        <button type="button" aria-pressed={filter === "all"} aria-label={t("chatFilterAll")} onClick={() => setFilter("all")}>
+          {t("chatFilterAll")}
+        </button>
+        <button
+          type="button"
+          aria-pressed={filter === "chat"}
+          aria-label={t("chatFilterChat")}
+          onClick={() => setFilter("chat")}
+        >
+          {t("chatFilterChat")}
+        </button>
+        <button
+          type="button"
+          aria-pressed={filter === "alerts"}
+          aria-label={t("chatFilterAlerts")}
+          onClick={() => setFilter("alerts")}
+        >
+          {t("chatFilterAlerts")}
+        </button>
+      </div>
       <div className="msgs">
-        {studio.chat.length === 0 ? <p className="empty-chat">{t("chatEmpty")}</p> : null}
-        {studio.chat.map((m) => {
+        {empty ? <p className="empty-chat">{empty}</p> : null}
+        {visible.map((m) => {
           const pinned = studio.pinnedChat?.id === m.id;
           return (
-            <div key={m.id} className={`msg${pinned ? " pinned" : ""}`}>
+            <div key={m.id} className={`msg${pinned ? " pinned" : ""}${m.alert ? " alert" : ""}`}>
               <div className="meta">
                 <span className="src">{chatSourceLabel(m.source)}</span>
+                {m.alert ? <span className="amt">{alertChip(m.alert, t)}</span> : null}
                 <time dateTime={new Date(m.at).toISOString()} title={formatDateTime(m.at)}>
                   {m.name}
                 </time>

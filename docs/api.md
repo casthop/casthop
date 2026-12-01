@@ -35,7 +35,7 @@ Base URL is your site (`http://127.0.0.1:5173` locally). JSON unless noted.
 | GET | `/api/studios/:id/recordings` | read | Mixed filename (on the Egress machine), captions, per-person tracks |
 | GET | `/api/studios/:id/recordings/iso/:trackId` | read | Download a per-person recording |
 | GET | `/api/studios/:id/recordings/captions.vtt` | read | WebVTT |
-| GET | `/api/studios/:id/chat` | read | `{ "messages": […] }` last 100 lines |
+| GET | `/api/studios/:id/chat` | read | `{ "messages": […] }` last 100 lines. Super Chats, memberships and subs include `alert` (`kind`, optional `amount` and `tier`) |
 | GET | `/api/studios/:id/clips` | read | Clips from this studio |
 | GET | `/api/clips/:cid/file` | read | Download a clip |
 | GET | `/api/studios/:id/replays` | read | HLS of the mixed show after ingest |

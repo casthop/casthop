@@ -52,7 +52,7 @@ Die App ist ein Hono Worker mit einem Durable Object pro Studio (Bühne, Layout,
 
 ## Ziel-Chat
 
-Solange du live bist, liest das Studio-Durable-Object den Chat von YouTube (`liveChatMessages.list`), Twitch und Kick, wenn die Einstellungen dafür gesetzt sind (`worker/chat-ingest.ts`, `worker/chat-platforms.ts`). Kommentare landen in der Chatliste des Raums. Hosts und Co-Hosts können einen davon auf das Canvas2D-Overlay pinnen. Der YouTube-Poll-Cursor fehlt im öffentlichen Studiostatus. X und LinkedIn werden nicht gelesen.
+Solange du live bist, liest das Studio-Durable-Object den Chat von YouTube (`liveChatMessages.list`), Twitch und Kick, wenn die Einstellungen dafür gesetzt sind (`worker/chat-ingest.ts`, `worker/chat-platforms.ts`). Kommentare und bezahlte Events (Super Chats, Mitgliedschaften, Twitch-Abos und Bits, Kick-Abos) landen in der Chatliste des Raums. Hosts und Co-Hosts können einen davon auf das Canvas2D-Overlay pinnen. Der YouTube-Poll-Cursor fehlt im öffentlichen Studiostatus. X und LinkedIn werden nicht gelesen.
 
 ## Live-Anzeige
 

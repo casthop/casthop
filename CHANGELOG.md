@@ -6,6 +6,7 @@ User-facing changes, grouped by tagged release.
 
 ### Added
 
+- Studio chat shows YouTube Super Chats, Super Stickers, new members and gifted memberships, Twitch subs and bits, and Kick subs. A filter shows chat, alerts, or both. Hosts can pin an alert onto the video the same way as a comment. Alerts are stored with the show chat and returned by `GET /api/studios/:id/chat` and the MCP `get_chat` tool.
 - Hosts can create and revoke API tokens (read, or read and write) on the home page. The secret is shown once and stored as a hash. Tokens can list and create studios, set destinations, go live or stop, and fetch recordings, per-person tracks, clips, captions, and chat. Stream keys are never returned. A small stdio MCP server in `packages/mcp` wraps the same HTTP API for Claude Desktop and Cursor. Docs: [API](docs/api.md).
 - Hosts and co-hosts see a live mic level on every tile (stage and backstage) and a named alert if a person's mic stops, stays silent while unmuted, or clips. Poor LiveKit connection quality is shown on the tile. Alerts offer a Change mic request; that person picks the device in their browser. None of this goes into the stream, program mix, or recordings.
 - Hosts and co-hosts can hold Talk on a person's tile (or T while hovering it) to talk privately to that one person. LiveKit only lets that person subscribe; a guest cannot publish a talkback track. The audio stays off the program mix, stream, recordings, clips, and 9:16 output. The listener sees “Producer is talking” until the button is released.

@@ -1128,6 +1128,28 @@ a {
   font-weight: 400;
 }
 
+.studio .chat-filter {
+  display: flex;
+  gap: 4px;
+  padding: 8px 16px 0;
+  flex: none;
+}
+
+.studio .chat-filter button {
+  background: transparent;
+  border: 1px solid var(--line2);
+  color: var(--mu);
+  font-size: 11px;
+  line-height: 18px;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.studio .chat-filter button[aria-pressed="true"] {
+  color: var(--tx);
+  border-color: var(--tx);
+}
+
 .studio .msgs {
   flex: 1;
   overflow: auto;
@@ -1164,7 +1186,8 @@ a {
   margin-bottom: 2px;
 }
 
-.studio .msg .src {
+.studio .msg .src,
+.studio .msg .amt {
   font-family: "Geist Mono", ui-monospace, monospace;
   font-size: 10px;
   color: var(--mu2);
@@ -1172,6 +1195,14 @@ a {
   border-radius: 4px;
   padding: 0 4px;
   line-height: 15px;
+}
+
+.studio .msg .amt {
+  color: var(--tx);
+}
+
+.studio .msg.alert {
+  background: var(--s1);
 }
 
 .studio .msg .pinbtn {

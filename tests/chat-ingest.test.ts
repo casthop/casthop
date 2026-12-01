@@ -3,6 +3,7 @@ import { after, before, test } from "node:test";
 import { app, StudioDurableObject } from "../worker/index.ts";
 import { DEV_API_KEY, DEV_API_SECRET, SESSION_COOKIE } from "../worker/security.ts";
 import { FakeD1 } from "./fake-d1.ts";
+import { composePinFrom } from "../worker/chat-alert.ts";
 import {
   clampPollMs,
   destChatConfigured,
@@ -13,7 +14,7 @@ import {
   pollYoutubeChat,
   youtubeChatConfigured,
 } from "../worker/chat-ingest.ts";
-import type { Env, PublicStudio } from "../worker/types.ts";
+import type { ChatMessage, Env, PublicStudio } from "../worker/types.ts";
 
 const YT = "rtmp://127.0.0.1:1935/live/super-secret-youtube-key";
 const LI = "rtmp://127.0.0.1:1935/live/super-secret-linkedin-key";
@@ -37,6 +38,17 @@ const ytMessage = {
     displayMessage: "hello from yt",
   },
   authorDetails: { channelId: "UCabc123", displayName: "Viewer A" },
+};
+
+const ytSuperChat = {
+  id: "yt-sc-1",
+  snippet: {
+    type: "superChatEvent",
+    publishedAt: "2026-01-02T00:00:01.000Z",
+    displayMessage: "$5.00 from Mia: Keep going!",
+    superChatDetails: { amountDisplayString: "$5.00", userComment: "Keep going!", currency: "USD" },
+  },
+  authorDetails: { channelId: "UCmia", displayName: "Mia" },
 };
 
 function fakeCtx(): DurableObjectState {
@@ -203,7 +215,7 @@ before(() => {
         JSON.stringify({
           pollingIntervalMillis: 4000,
           nextPageToken: "page-2",
-          items: [ytMessage],
+          items: [ytMessage, ytSuperChat],
         }),
         { status: 200 },
       );
@@ -291,9 +303,64 @@ test("parseYoutubeChatPage reads pollingIntervalMillis and text messages", () =>
   assert.equal(page.comments[0]?.name, "Viewer A");
   assert.equal(page.comments[0]?.text, "hello from yt");
   assert.equal(page.comments[0]?.from, "yt:UCabc123");
+  assert.equal(page.comments[0]?.alert, undefined);
   assert.equal(clampPollMs(500), 2_000);
   assert.equal(clampPollMs(90_000), 60_000);
   assert.equal(clampPollMs("nope"), 5_000);
+});
+
+test("parseYoutubeChatPage reads Super Chats, stickers, members and gifts", () => {
+  const page = parseYoutubeChatPage({
+    items: [
+      ytSuperChat,
+      {
+        id: "sticker-1",
+        snippet: {
+          type: "superStickerEvent",
+          displayMessage: "",
+          superStickerDetails: {
+            amountDisplayString: "$2.00",
+            superStickerMetadata: { altText: "Heart" },
+          },
+        },
+        authorDetails: { channelId: "UCst", displayName: "Sam" },
+      },
+      {
+        id: "member-1",
+        snippet: { type: "newSponsorEvent", displayMessage: "Ada became a member", newSponsorDetails: { memberLevelName: "Gold" } },
+        authorDetails: { channelId: "UCada", displayName: "Ada" },
+      },
+      {
+        id: "gift-1",
+        snippet: {
+          type: "membershipGiftingEvent",
+          displayMessage: "Bob gifted 5",
+          membershipGiftingDetails: { giftMembershipsCount: 5, giftMembershipsLevelName: "Gold" },
+        },
+        authorDetails: { channelId: "UCbob", displayName: "Bob" },
+      },
+      {
+        id: "deleted-1",
+        snippet: { type: "messageDeletedEvent", displayMessage: "This message was deleted" },
+      },
+    ],
+  });
+  assert.ok(page);
+  assert.equal(page.comments.length, 4);
+  assert.deepEqual(page.comments[0]?.alert, { kind: "superChat", amount: "$5.00" });
+  assert.equal(page.comments[0]?.text, "Keep going!");
+  assert.deepEqual(page.comments[1]?.alert, { kind: "superSticker", amount: "$2.00" });
+  assert.equal(page.comments[1]?.text, "Heart");
+  assert.deepEqual(page.comments[2]?.alert, { kind: "member", tier: "Gold" });
+  assert.deepEqual(page.comments[3]?.alert, { kind: "giftedMembership", amount: "5", tier: "Gold" });
+});
+
+test("composePinFrom puts the amount on the overlay name", () => {
+  assert.deepEqual(composePinFrom({ name: "Mia", text: "hi", alert: { kind: "superChat", amount: "$5.00" } }), {
+    name: "Mia · $5.00",
+    text: "hi",
+  });
+  assert.deepEqual(composePinFrom({ name: "Ada", text: "yo" }), { name: "Ada", text: "yo" });
 });
 
 test("live chat id parsers read videos and broadcasts", () => {
@@ -323,11 +390,20 @@ test("live studio pulls YouTube comments and host can pin them", async () => {
 
   const after = await goLiveAndWatch(env, id, cookie);
   assert.equal(youtubePolls, 1);
-  const yt = after.chat.find((m) => m.source === "youtube");
+  const yt = after.chat.find((m) => m.source === "youtube" && !m.alert);
   assert.ok(yt);
   assert.equal(yt.text, "hello from yt");
   assert.equal(yt.name, "Viewer A");
+  const sc = after.chat.find((m) => m.alert?.kind === "superChat");
+  assert.ok(sc);
+  assert.equal(sc.alert?.amount, "$5.00");
+  assert.equal(sc.text, "Keep going!");
   assert.equal("destChat" in after, false);
+
+  const log = await json<{ messages: ChatMessage[] }>(
+    await app.request(`https://casthop.test/api/studios/${id}/chat`, { headers: { Cookie: cookie } }, env),
+  );
+  assert.ok(log.messages.some((m) => m.alert?.kind === "superChat" && m.alert.amount === "$5.00"));
 
   const again = await env.STUDIO.get(env.STUDIO.idFromName(id)).fetch(`https://studio/${id}?action=watch`, {
     method: "POST",
@@ -336,6 +412,21 @@ test("live studio pulls YouTube comments and host can pin them", async () => {
   });
   assert.equal(again.status, 200);
   assert.equal(youtubePolls, 1, "must wait for pollingIntervalMillis");
+
+  const pinnedAlert = await json<PublicStudio>(
+    await app.request(
+      `https://casthop.test/api/studios/${id}/pin`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({ chatId: sc.id }),
+      },
+      env,
+    ),
+  );
+  assert.equal(pinnedAlert.pinnedChat?.id, sc.id);
+  assert.equal(pinnedAlert.pinnedChat?.alert?.kind, "superChat");
+  assert.equal(pinnedAlert.pinnedChat?.alert?.amount, "$5.00");
 
   const pinned = await json<PublicStudio>(
     await app.request(
@@ -350,6 +441,7 @@ test("live studio pulls YouTube comments and host can pin them", async () => {
   );
   assert.equal(pinned.pinnedChat?.id, yt.id);
   assert.equal(pinned.pinnedChat?.text, "hello from yt");
+  assert.equal(pinned.pinnedChat?.alert, undefined);
 
   const guest = await json<PublicStudio>(await app.request(`https://casthop.test/api/studios/${id}`, {}, env));
   assert.equal(guest.pinnedChat?.id, yt.id);

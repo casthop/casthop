@@ -73,6 +73,34 @@ test("twitch: caps long text", () => {
   assert.equal(out.messages[0]?.text.length, 400);
 });
 
+test("twitch: bits PRIVMSG is an alert", () => {
+  const out = parseTwitch(
+    "@display-name=Ana;id=bits-1;bits=100;tmi-sent-ts=1700000000000;user-id=42 :ana!ana@ana.tmi.twitch.tv PRIVMSG #chan :cheer100",
+  );
+  assert.equal(out.messages.length, 1);
+  assert.equal(out.messages[0]?.text, "cheer100");
+  assert.deepEqual(out.messages[0]?.alert, { kind: "bits", amount: "100" });
+});
+
+test("twitch: USERNOTICE sub and mystery gift", () => {
+  const sub =
+    "@badge-info=;badges=;color=;display-name=Ana;id=sub-1;login=ana;msg-id=resub;msg-param-cumulative-months=6;msg-param-sub-plan=2000;msg-param-sub-plan-name=Channel\\sSub;room-id=1;subscriber=1;system-msg=Ana\\ssubscribed\\sat\\sTier\\s2.\\sThey've\\ssubscribed\\sfor\\s6\\smonths!;tmi-sent-ts=1700000001000;user-id=42;user-type= :tmi.twitch.tv USERNOTICE #chan :hi host";
+  const gift =
+    "@display-name=Bob;id=gift-1;login=bob;msg-id=submysterygift;msg-param-mass-gift-count=5;msg-param-sub-plan=1000;system-msg=Bob\\sis\\sgifting\\s5\\sTier\\s1\\sSubs;tmi-sent-ts=1700000002000;user-id=9 :tmi.twitch.tv USERNOTICE #chan";
+  const raid = "@display-name=X;id=raid-1;login=x;msg-id=raid;system-msg=raid;user-id=1 :tmi.twitch.tv USERNOTICE #chan";
+  const out = parseTwitch(`${sub}\r\n${gift}\r\n${raid}\r\n`);
+  assert.equal(out.messages.length, 2);
+  assert.deepEqual(out.messages[0]?.alert, { kind: "sub", amount: "6", tier: "Tier 2" });
+  assert.equal(out.messages[0]?.text.includes("Ana subscribed at Tier 2"), true);
+  assert.equal(out.messages[0]?.text.endsWith("hi host"), true);
+  assert.deepEqual(out.messages[1]?.alert, { kind: "giftedMembership", amount: "5", tier: "Tier 1" });
+});
+
+test("twitch: hello requests tags and commands", async () => {
+  const session = await twitchAdapter.prepare({ TWITCH_CHANNEL: "c" });
+  assert.equal(session.hello[0], "CAP REQ :twitch.tv/tags twitch.tv/commands");
+});
+
 test("kick: normalizes a chat event", () => {
   const out = parseKick(
     kickFrame({ id: "m-1", content: "gg", created_at: "2026-01-02T00:00:00.000Z", sender: { id: 7, username: "kai" } }),
@@ -85,6 +113,38 @@ test("kick: normalizes a chat event", () => {
     at: Date.parse("2026-01-02T00:00:00.000Z"),
     source: "kick",
   });
+});
+
+test("kick: subscription and gifted subs are alerts", () => {
+  const sub = JSON.stringify({
+    push: {
+      channel: "chatrooms.1.v2",
+      pub: {
+        data: {
+          event: "App\\Events\\SubscriptionEvent",
+          data: JSON.stringify({ username: "kai", months: 3, created_at: "2026-01-02T00:00:00.000Z" }),
+        },
+      },
+    },
+  });
+  const gift = JSON.stringify({
+    push: {
+      channel: "chatrooms.1.v2",
+      pub: {
+        data: {
+          event: "App\\Events\\GiftedSubscriptionsEvent",
+          data: JSON.stringify({ gifter_username: "ada", gifted_usernames: ["a", "b"], gifter_total: 12 }),
+        },
+      },
+    },
+  });
+  const subOut = parseKick(sub);
+  assert.equal(subOut.messages[0]?.name, "kai");
+  assert.deepEqual(subOut.messages[0]?.alert, { kind: "sub", amount: "3" });
+  const giftOut = parseKick(gift);
+  assert.equal(giftOut.messages[0]?.name, "ada");
+  assert.equal(giftOut.messages[0]?.text, "a, b");
+  assert.deepEqual(giftOut.messages[0]?.alert, { kind: "giftedMembership", amount: "2" });
 });
 
 test("kick: pong, acks, other events and junk are safe", () => {

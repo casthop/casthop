@@ -1,5 +1,6 @@
+import { chatAlertFallback, clipAlertField } from "./chat-alert";
 import { asIdentity, asName } from "./security";
-import type { ChatMessage, Env } from "./types";
+import type { ChatAlert, ChatMessage, Env } from "./types";
 
 const YT_API = "https://www.googleapis.com/youtube/v3";
 const YT_TOKEN = "https://oauth2.googleapis.com/token";
@@ -105,6 +106,57 @@ export function clampPollMs(raw: unknown): number {
   return Math.min(DEST_CHAT_POLL_MAX_MS, Math.max(DEST_CHAT_POLL_MIN_MS, Math.floor(n)));
 }
 
+const YT_SKIP_TYPES = new Set([
+  "messageDeletedEvent",
+  "userBannedEvent",
+  "chatEndedEvent",
+  "sponsorOnlyModeStartedEvent",
+  "sponsorOnlyModeEndedEvent",
+  "pollEvent",
+  "tombstone",
+]);
+
+function youtubeAlert(snippet: Record<string, unknown>): { alert: ChatAlert; comment: string } | null {
+  const type = str(snippet, "type");
+  if (type === "superChatEvent") {
+    const d = asObj(snippet.superChatDetails);
+    const amount = d ? clipAlertField(str(d, "amountDisplayString")) : "";
+    const comment = d ? str(d, "userComment") : "";
+    return { alert: { kind: "superChat", ...(amount ? { amount } : {}) }, comment };
+  }
+  if (type === "superStickerEvent") {
+    const d = asObj(snippet.superStickerDetails);
+    const amount = d ? clipAlertField(str(d, "amountDisplayString")) : "";
+    const meta = d ? asObj(d.superStickerMetadata) : null;
+    const comment = meta ? str(meta, "altText") : "";
+    return { alert: { kind: "superSticker", ...(amount ? { amount } : {}) }, comment };
+  }
+  if (type === "newSponsorEvent") {
+    const d = asObj(snippet.newSponsorDetails);
+    const tier = d ? clipAlertField(str(d, "memberLevelName")) : "";
+    return { alert: { kind: "member", ...(tier ? { tier } : {}) }, comment: "" };
+  }
+  if (type === "memberMilestoneChatEvent") {
+    const d = asObj(snippet.memberMilestoneChatDetails);
+    const tier = d ? clipAlertField(str(d, "memberLevelName")) : "";
+    const month = d && typeof d.memberMonth === "number" ? String(d.memberMonth) : d ? clipAlertField(str(d, "memberMonth")) : "";
+    const comment = d ? str(d, "userComment") : "";
+    return { alert: { kind: "member", ...(month ? { amount: month } : {}), ...(tier ? { tier } : {}) }, comment };
+  }
+  if (type === "membershipGiftingEvent") {
+    const d = asObj(snippet.membershipGiftingDetails);
+    const count = d && typeof d.giftMembershipsCount === "number" ? String(d.giftMembershipsCount) : "";
+    const tier = d ? clipAlertField(str(d, "giftMembershipsLevelName")) : "";
+    return { alert: { kind: "giftedMembership", ...(count ? { amount: count } : {}), ...(tier ? { tier } : {}) }, comment: "" };
+  }
+  if (type === "giftMembershipReceivedEvent") {
+    const d = asObj(snippet.giftMembershipReceivedDetails);
+    const tier = d ? clipAlertField(str(d, "memberLevelName")) : "";
+    return { alert: { kind: "member", ...(tier ? { tier } : {}) }, comment: "" };
+  }
+  return null;
+}
+
 export function parseYoutubeChatPage(payload: unknown): DestChatPage | null {
   const obj = asObj(payload);
   if (!obj) return null;
@@ -117,9 +169,13 @@ export function parseYoutubeChatPage(payload: unknown): DestChatPage | null {
     const id = str(rec, "id").slice(0, 80);
     if (!id) continue;
     const snippet = asObj(rec.snippet);
-    const author = asObj(rec.authorDetails);
-    const text = (snippet ? str(snippet, "displayMessage") : "").trim().slice(0, 400);
+    const type = snippet ? str(snippet, "type") : "";
+    if (YT_SKIP_TYPES.has(type)) continue;
+    const paid = snippet ? youtubeAlert(snippet) : null;
+    const display = (snippet ? str(snippet, "displayMessage") : "").trim();
+    const text = (paid?.comment || display || (paid ? chatAlertFallback(paid.alert) : "")).trim().slice(0, 400);
     if (!text) continue;
+    const author = asObj(rec.authorDetails);
     const name = asName(author ? str(author, "displayName") : "", "Viewer");
     const channelId = author ? str(author, "channelId") : "";
     const from = asIdentity(channelId ? `yt:${channelId}` : `yt:${id}`) || `yt:${id}`;
@@ -132,6 +188,7 @@ export function parseYoutubeChatPage(payload: unknown): DestChatPage | null {
       text,
       at: Number.isFinite(parsedAt) ? parsedAt : 0,
       source: "youtube",
+      ...(paid ? { alert: paid.alert } : {}),
     });
   }
   return { comments, pageToken: nextPageToken, pollAfterMs: clampPollMs(obj.pollingIntervalMillis) };

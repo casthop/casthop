@@ -52,7 +52,7 @@ O app é um Worker Hono com um Durable Object por estúdio (palco, layout, chat,
 
 ## Chat dos destinos
 
-Enquanto está ao vivo, o Durable Object do estúdio lê o chat do YouTube (`liveChatMessages.list`), da Twitch e do Kick quando as configurações existem (`worker/chat-ingest.ts`, `worker/chat-platforms.ts`). Os comentários entram na lista de chat da sala. Anfitriões e co-anfitriões podem fixar um no overlay Canvas2D. O cursor de polling do YouTube fica fora do estado público do estúdio. X e LinkedIn não são lidos.
+Enquanto está ao vivo, o Durable Object do estúdio lê o chat do YouTube (`liveChatMessages.list`), da Twitch e do Kick quando as configurações existem (`worker/chat-ingest.ts`, `worker/chat-platforms.ts`). Comentários e eventos pagos (Super Chats, membros, subs e bits da Twitch, subs do Kick) entram na lista de chat da sala. Anfitriões e co-anfitriões podem fixar um no overlay Canvas2D. O cursor de polling do YouTube fica fora do estado público do estúdio. X e LinkedIn não são lidos.
 
 ## Indicador Live
 

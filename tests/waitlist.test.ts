@@ -237,6 +237,43 @@ test("waitlist skip-mail flag keeps the signup pending and sends nothing", async
   assert.equal(mails.length, 0);
 });
 
+test("waitlist EMAIL binding sends confirm mail without a webhook", async () => {
+  mails.length = 0;
+  const sent: { from: string; to: string; subject: string; text: string }[] = [];
+  const EMAIL: SendEmail = {
+    async send(message) {
+      if (!("subject" in message)) throw new TypeError("expected builder");
+      const from = typeof message.from === "string" ? message.from : message.from.email;
+      const to = typeof message.to === "string" ? message.to : "";
+      sent.push({ from, to, subject: message.subject, text: message.text ?? "" });
+      return { messageId: "waitlist" };
+    },
+  };
+  const env = makeEnv({ CASTHOP_DEV: "", MAIL_WEBHOOK_URL: "", EMAIL });
+  const res = await signup(env, { email: "bind@example.com" });
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.deepEqual(await json(res), { ok: true, emailed: true });
+  assert.equal(mails.length, 0);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]?.from, "waitlist@casthop.com");
+  assert.equal(sent[0]?.to, "bind@example.com");
+  assert.match(sent[0]?.text ?? "", /\/api\/waitlist\/confirm\?token=/);
+  assert.equal((await waitlistByEmail(env.DB, "bind@example.com"))?.confirmedAt, null);
+});
+
+test("waitlist EMAIL send failure stays pending and reports emailed false", async () => {
+  const EMAIL: SendEmail = {
+    async send() {
+      throw new Error("E_DELIVERY_FAILED");
+    },
+  };
+  const env = makeEnv({ CASTHOP_DEV: "", MAIL_WEBHOOK_URL: "", EMAIL });
+  const res = await signup(env, { email: "bind-fail@example.com" });
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.deepEqual(await json(res), { ok: true, emailed: false });
+  assert.equal((await waitlistByEmail(env.DB, "bind-fail@example.com"))?.confirmedAt, null);
+});
+
 test("waitlist with no mail sender stays pending and does not throw", async () => {
   mails.length = 0;
   const env = makeEnv({ CASTHOP_DEV: "", MAIL_WEBHOOK_URL: "" });

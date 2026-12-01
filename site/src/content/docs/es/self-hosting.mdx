@@ -46,7 +46,7 @@ bunx wrangler secret put HOST_KEY_SECRET
 
 Usa un valor aleatorio distinto para `HOST_KEY_SECRET`. Sin él, las host keys usan el secret de LiveKit, y cambiar las claves de LiveKit más adelante te dejaría fuera de los estudios existentes.
 
-Define `MAIL_WEBHOOK_URL` para que los correos de inicio de sesión lleguen a un servicio de correo real. Todas las opciones están en [Configuración](/docs/configuration).
+Define `MAIL_WEBHOOK_URL` para que los correos de inicio de sesión lleguen a un servicio de correo real. La lista de espera alojada en el sitio de marketing puede usar un binding de Cloudflare Email Sending llamado `EMAIL` (`site/wrangler.jsonc`) y `MAIL_FROM` (por defecto `waitlist@casthop.com`). Todas las opciones están en [Configuración](/docs/configuration).
 
 ## 5. Compila y despliega
 

@@ -78,10 +78,12 @@ Egress は LiveKit のサービスです。非表示のスタジオページを�
 | 名前 | 役割 | いつ変えるか | 既定 |
 |---|---|---|---|
 | `WAITLIST_SECRET` | 確認リンク用の HMAC 秘密。なければ `HOST_KEY_SECRET`、その次に `LIVEKIT_API_SECRET`。 | LiveKit の秘密を持たない `casthop-site` で設定します。 | 未設定 |
-| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` で確認メールを送りません。登録は保留のままです。フォームはアドレスを保存したと表示します。 | `MAIL_WEBHOOK_URL` を入れるまで、またはテスト。 | 未設定 |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` で確認メールを送りません。登録は保留のままです。フォームはアドレスを保存したと表示します。 | メールが使えるまで、またはテスト。 | 未設定 |
 | `WAITLIST_ADMIN_TOKEN` | `POST /api/waitlist/resend` 用の Bearer トークン。未設定なら 404。保留中の行に確認メールを送ります（1回あたり最大 25 件）。任意の JSON `{ "email": "…" }` で1件だけ。 | メールを設定したあと、保留分を送るとき。手動のみ。 | 未設定 |
+| `EMAIL` | Cloudflare Email Sending の `send_email` バインディング。wrangler では宛先制限なし。プランの制限は残ります。 | `casthop-site`（`site/wrangler.jsonc`）。 | 未設定 |
+| `MAIL_FROM` | `EMAIL` バインディングの差出人。 | `casthop-site`。 | `waitlist@casthop.com` |
 
-`MAIL_WEBHOOK_URL` がなく `CASTHOP_DEV` も `1` でないときは、フラグと同じく確認メールを送りません。
+`EMAIL` バインディングがあるときは、ウェイトリストのメールは Cloudflare Email Sending を使います。なければ `MAIL_WEBHOOK_URL`、その次にローカルのコンソールです。どれもなく `CASTHOP_DEV` も `1` でないときは、フラグと同じく確認メールを送りません。
 
 ## 配信サイトのチャット
 

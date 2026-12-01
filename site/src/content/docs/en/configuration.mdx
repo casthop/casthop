@@ -78,10 +78,12 @@ The marketing site (`casthop-site`) takes waitlist signups for hosted Casthop. T
 | Name | What it does | When to change it | Default |
 |---|---|---|---|
 | `WAITLIST_SECRET` | HMAC secret for confirmation links. Falls back to `HOST_KEY_SECRET`, then `LIVEKIT_API_SECRET`. | On `casthop-site`, which has no LiveKit secret. | unset |
-| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` does not send the confirmation email. The signup stays pending. The form says the address was saved. | Until `MAIL_WEBHOOK_URL` is set, or in tests. | unset |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` does not send the confirmation email. The signup stays pending. The form says the address was saved. | Until mail is on, or in tests. | unset |
 | `WAITLIST_ADMIN_TOKEN` | Bearer token for `POST /api/waitlist/resend`. Off (404) unless set. Sends confirmation mail to pending rows (at most 25 per call). Optional JSON `{ "email": "…" }` for one address. | After mail is configured, to flush pending signups. Manual only. | unset |
+| `EMAIL` | Cloudflare Email Sending `send_email` binding. No recipient restriction in wrangler; plan limits still apply. | On `casthop-site` (`site/wrangler.jsonc`). | unset |
+| `MAIL_FROM` | From address for the `EMAIL` binding. | On `casthop-site`. | `waitlist@casthop.com` |
 
-If `MAIL_WEBHOOK_URL` is unset and `CASTHOP_DEV` is not `1`, confirmation mail is skipped the same way as the flag.
+If the `EMAIL` binding is present, waitlist mail uses Cloudflare Email Sending. Otherwise `MAIL_WEBHOOK_URL`, then the local console. If none of those are on and `CASTHOP_DEV` is not `1`, confirmation mail is skipped the same way as the flag.
 
 ## Chat from streaming sites
 

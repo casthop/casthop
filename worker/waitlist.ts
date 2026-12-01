@@ -23,6 +23,8 @@ export type WaitlistUseCase = (typeof WAITLIST_USE_CASES)[number];
 
 export type WaitlistEnv = {
   DB: D1Database;
+  EMAIL?: SendEmail;
+  MAIL_FROM?: string;
   MAIL_WEBHOOK_URL?: string;
   MAIL_WEBHOOK_TOKEN?: string;
   PUBLIC_ORIGIN?: string;
@@ -39,6 +41,7 @@ export type WaitlistEnv = {
 
 export function waitlistMailEnabled(env: WaitlistEnv): boolean {
   if (env.WAITLIST_SKIP_CONFIRM_MAIL === "1") return false;
+  if (env.EMAIL) return true;
   if (env.MAIL_WEBHOOK_URL?.trim()) return true;
   return localDevMode(env);
 }

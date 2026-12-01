@@ -52,9 +52,13 @@ EGRESS_TEMPLATE_URL=http://127.0.0.1:5173/egress-template
 
 # Optional mail webhook. Unset = log the magic link to the Worker console.
 # POST JSON { to, subject, text }. No paid provider required. Also used for the
-# hosted waitlist confirmation mail (one message per address).
+# hosted waitlist confirmation mail (one message per address) when EMAIL is not bound.
 # MAIL_WEBHOOK_URL=
 # MAIL_WEBHOOK_TOKEN=
+
+# Cloudflare Email Sending: site/wrangler.jsonc binds send_email as EMAIL.
+# From address for that binding. Default waitlist@casthop.com.
+# MAIL_FROM=waitlist@casthop.com
 
 # Hosted waitlist on the marketing site. HMAC for confirm links; falls back to
 # HOST_KEY_SECRET, then LIVEKIT_API_SECRET. Set WAITLIST_SECRET on casthop-site.

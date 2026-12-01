@@ -216,6 +216,10 @@ export type Env = {
   PUBLIC_ORIGIN?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
+  /** Cloudflare Email Sending `send_email` binding. Unset: webhook or console. */
+  EMAIL?: SendEmail;
+  /** From address for the EMAIL binding. Default waitlist@casthop.com. */
+  MAIL_FROM?: string;
   MAIL_WEBHOOK_URL?: string;
   MAIL_WEBHOOK_TOKEN?: string;
   /** HMAC for hosted waitlist confirm links. Falls back to HOST_KEY_SECRET, then LIVEKIT_API_SECRET. */

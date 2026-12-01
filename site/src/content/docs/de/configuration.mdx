@@ -78,10 +78,12 @@ Die Marketing-Site (`casthop-site`) nimmt Einträge für gehostetes Casthop entg
 | Name | Was es tut | Wann du es änderst | Standard |
 |---|---|---|---|
 | `WAITLIST_SECRET` | HMAC-Geheimnis für Bestätigungslinks. Fallback: `HOST_KEY_SECRET`, dann `LIVEKIT_API_SECRET`. | Auf `casthop-site`, das kein LiveKit-Secret hat. | nicht gesetzt |
-| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` schickt keine Bestätigungs-E-Mail. Der Eintrag bleibt ausstehend. Das Formular sagt, die Adresse wurde gespeichert. | Bis `MAIL_WEBHOOK_URL` gesetzt ist, oder in Tests. | nicht gesetzt |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` schickt keine Bestätigungs-E-Mail. Der Eintrag bleibt ausstehend. Das Formular sagt, die Adresse wurde gespeichert. | Bis Mail an ist, oder in Tests. | nicht gesetzt |
 | `WAITLIST_ADMIN_TOKEN` | Bearer-Token für `POST /api/waitlist/resend`. Ohne Token: 404. Schickt Bestätigungs-Mails an ausstehende Einträge (höchstens 25 pro Aufruf). Optional JSON `{ "email": "…" }` für eine Adresse. | Wenn Mail eingerichtet ist, um ausstehende Einträge nachzuholen. Nur manuell. | nicht gesetzt |
+| `EMAIL` | Cloudflare Email Sending `send_email`-Binding. Keine Empfänger-Beschränkung in Wrangler; Plan-Limits gelten weiter. | Auf `casthop-site` (`site/wrangler.jsonc`). | nicht gesetzt |
+| `MAIL_FROM` | Absender für das `EMAIL`-Binding. | Auf `casthop-site`. | `waitlist@casthop.com` |
 
-Ohne `MAIL_WEBHOOK_URL` und ohne `CASTHOP_DEV=1` wird die Bestätigungs-Mail ebenso übersprungen.
+Ist das `EMAIL`-Binding da, geht die Waitlist-Mail über Cloudflare Email Sending. Sonst `MAIL_WEBHOOK_URL`, dann die lokale Konsole. Ohne das und ohne `CASTHOP_DEV=1` wird die Bestätigungs-Mail ebenso übersprungen.
 
 ## Chat von Streaming-Seiten
 

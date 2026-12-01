@@ -1,5 +1,6 @@
+import { chatAlertFallback, clipAlertField } from "./chat-alert";
 import { asIdentity, asName } from "./security";
-import type { ChatMessage, Env } from "./types";
+import type { ChatAlert, ChatMessage, Env } from "./types";
 
 export type PlatformId = "twitch" | "kick";
 export type PlatformEnv = Pick<Env, "TWITCH_CHANNEL" | "KICK_CHATROOM_ID">;
@@ -33,12 +34,20 @@ function clean(text: string): string {
   return text.trim().slice(0, MAX_TEXT);
 }
 
-function message(source: PlatformId, rawId: string, userId: string, name: string, text: string, at: number): PlatformMessage | null {
-  const body = clean(text);
+function message(
+  source: PlatformId,
+  rawId: string,
+  userId: string,
+  name: string,
+  text: string,
+  at: number,
+  alert?: ChatAlert,
+): PlatformMessage | null {
+  const body = clean(text) || (alert ? chatAlertFallback(alert) : "");
   const id = `${source}:${rawId}`.slice(0, 80);
   if (!body || !rawId) return null;
   const from = asIdentity(`${source}:${userId || rawId}`) || id;
-  return { id, from, name: asName(name, "Viewer"), text: body, at, source };
+  return { id, from, name: asName(name, "Viewer"), text: body, at, source, ...(alert ? { alert } : {}) };
 }
 
 export function twitchChannel(env: PlatformEnv): string {
@@ -60,6 +69,86 @@ function ircTags(raw: string): Map<string, string> {
   return tags;
 }
 
+function unescapeIrc(value: string): string {
+  let out = "";
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === "\\" && i + 1 < value.length) {
+      const next = value[i + 1];
+      if (next === "s") {
+        out += " ";
+        i += 1;
+        continue;
+      }
+      if (next === ":") {
+        out += ";";
+        i += 1;
+        continue;
+      }
+      if (next === "\\") {
+        out += "\\";
+        i += 1;
+        continue;
+      }
+      if (next === "r") {
+        out += "\r";
+        i += 1;
+        continue;
+      }
+      if (next === "n") {
+        out += "\n";
+        i += 1;
+        continue;
+      }
+    }
+    out += value[i];
+  }
+  return out;
+}
+
+const TWITCH_SUB = new Set([
+  "sub",
+  "resub",
+  "primepaidupgrade",
+  "giftpaidupgrade",
+  "anongiftpaidupgrade",
+  "standardpayforward",
+  "communitypayforward",
+]);
+const TWITCH_GIFT = new Set(["anonsubgift", "submysterygift", "subgift"]);
+
+function twitchPlan(plan: string): string | undefined {
+  if (plan === "Prime") return "Prime";
+  if (plan === "1000") return "Tier 1";
+  if (plan === "2000") return "Tier 2";
+  if (plan === "3000") return "Tier 3";
+  const name = clipAlertField(unescapeIrc(plan));
+  return name || undefined;
+}
+
+function twitchGiftNotice(msgId: string, tags: Map<string, string>): boolean {
+  // Mass gifts send submysterygift plus one subgift per recipient sharing this id.
+  if (msgId === "subgift" && tags.get("msg-param-community-gift-id")) return false;
+  return TWITCH_GIFT.has(msgId);
+}
+
+function twitchSubAlert(msgId: string, tags: Map<string, string>): ChatAlert | null {
+  const plan = twitchPlan(tags.get("msg-param-sub-plan") ?? "");
+  if (twitchGiftNotice(msgId, tags)) {
+    const count = tags.get("msg-param-mass-gift-count") || "";
+    const amount = count ? clipAlertField(count) : "";
+    return { kind: "giftedMembership", ...(amount ? { amount } : {}), ...(plan ? { tier: plan } : {}) };
+  }
+  if (!TWITCH_SUB.has(msgId)) return null;
+  const months = tags.get("msg-param-cumulative-months") || tags.get("msg-param-months") || "";
+  const amount = months && months !== "1" ? clipAlertField(months) : "";
+  return { kind: "sub", ...(amount ? { amount } : {}), ...(plan ? { tier: plan } : {}) };
+}
+
+function twitchAt(tags: Map<string, string>): number {
+  const sent = Number(tags.get("tmi-sent-ts"));
+  return Number.isFinite(sent) && sent > 0 ? sent : 0;
+}
+
 /** A websocket frame can hold several IRC lines. */
 export function parseTwitch(frame: string): Parsed {
   const out: Parsed = { messages: [], reply: [] };
@@ -72,16 +161,37 @@ export function parseTwitch(frame: string): Parsed {
     const space = tagged ? line.indexOf(" ") : 0;
     const tags = tagged && space > 0 ? ircTags(line.slice(1, space)) : new Map<string, string>();
     const rest = tagged ? line.slice(space + 1) : line;
-    const m = /^:([^!\s]+)![^\s]* PRIVMSG #\S+ :(.*)$/.exec(rest);
-    if (!m) continue;
-    const sent = Number(tags.get("tmi-sent-ts"));
+    const chat = /^:([^!\s]+)![^\s]* PRIVMSG #\S+ :(.*)$/.exec(rest);
+    if (chat) {
+      const bits = Number(tags.get("bits"));
+      const alert: ChatAlert | undefined =
+        Number.isFinite(bits) && bits > 0 ? { kind: "bits", amount: String(Math.floor(bits)) } : undefined;
+      const msg = message(
+        "twitch",
+        tags.get("id") ?? "",
+        tags.get("user-id") ?? chat[1],
+        tags.get("display-name") || chat[1],
+        chat[2],
+        twitchAt(tags),
+        alert,
+      );
+      if (msg) out.messages.push(msg);
+      continue;
+    }
+    const notice = /^:[^\s]+ USERNOTICE #\S+(?: :(.*))?$/.exec(rest);
+    if (!notice) continue;
+    const alert = twitchSubAlert(tags.get("msg-id") ?? "", tags);
+    if (!alert) continue;
+    const system = unescapeIrc(tags.get("system-msg") ?? "");
+    const attached = notice[1] ?? "";
     const msg = message(
       "twitch",
       tags.get("id") ?? "",
-      tags.get("user-id") ?? m[1],
-      tags.get("display-name") || m[1],
-      m[2],
-      Number.isFinite(sent) && sent > 0 ? sent : 0,
+      tags.get("user-id") ?? tags.get("login") ?? "",
+      unescapeIrc(tags.get("display-name") || tags.get("login") || ""),
+      [system, attached].filter(Boolean).join(" — "),
+      twitchAt(tags),
+      alert,
     );
     if (msg) out.messages.push(msg);
   }
@@ -116,6 +226,60 @@ function kickChat(value: unknown): PlatformMessage | null {
   );
 }
 
+function kickName(data: Record<string, unknown>, ...keys: string[]): string {
+  for (const key of keys) {
+    const v = data[key];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  const user = asObj(data.user);
+  if (user && typeof user.username === "string" && user.username.trim()) return user.username.trim();
+  return "";
+}
+
+function kickUserId(data: Record<string, unknown>): string {
+  const user = asObj(data.user);
+  if (user && (typeof user.id === "number" || typeof user.id === "string")) return String(user.id);
+  if (typeof data.user_id === "number" || typeof data.user_id === "string") return String(data.user_id);
+  return "";
+}
+
+function kickWhen(data: Record<string, unknown>): number {
+  const created = typeof data.created_at === "string" ? Date.parse(data.created_at) : NaN;
+  return Number.isFinite(created) ? created : 0;
+}
+
+function kickCount(value: unknown): string {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) && n > 0 ? String(Math.floor(n)) : "";
+}
+
+function kickSub(data: Record<string, unknown> | null): PlatformMessage | null {
+  if (!data) return null;
+  const name = kickName(data, "username");
+  const months = kickCount(data.months);
+  const rawId = (typeof data.id === "string" && data.id) || `sub:${name}:${months}:${typeof data.created_at === "string" ? data.created_at : ""}`;
+  return message("kick", rawId, kickUserId(data), name, "", kickWhen(data), {
+    kind: "sub",
+    ...(months ? { amount: months } : {}),
+  });
+}
+
+function kickGift(data: Record<string, unknown> | null): PlatformMessage | null {
+  if (!data) return null;
+  const gifter = kickName(data, "gifter_username", "username");
+  const gifted = Array.isArray(data.gifted_usernames)
+    ? data.gifted_usernames.filter((n): n is string => typeof n === "string" && Boolean(n.trim()))
+    : [];
+  const count = kickCount(gifted.length);
+  if (!gifter && !count) return null;
+  const rawId =
+    (typeof data.id === "string" && data.id) || `gift:${gifter}:${count}:${gifted.slice(0, 3).join(",")}`;
+  return message("kick", rawId, kickUserId(data) || gifter, gifter, gifted.slice(0, 8).join(", "), kickWhen(data), {
+    kind: "giftedMembership",
+    ...(count ? { amount: count } : {}),
+  });
+}
+
 /** Centrifugo frames: `{}` is a server ping, pushes carry the chat event. A frame can hold several JSON lines. */
 export function parseKick(frame: string): Parsed {
   const out: Parsed = { messages: [], reply: [] };
@@ -127,8 +291,16 @@ export function parseKick(frame: string): Parsed {
       continue;
     }
     const event = asObj(asObj(asObj(obj.push)?.pub)?.data);
-    if (!event || event.event !== "App\\Events\\ChatMessageEvent") continue;
-    const msg = kickChat(event.data);
+    if (!event || typeof event.event !== "string") continue;
+    const name = event.event;
+    const msg =
+      name === "App\\Events\\ChatMessageEvent"
+        ? kickChat(event.data)
+        : name === "App\\Events\\SubscriptionEvent"
+          ? kickSub(asObj(parseJson(event.data)))
+          : name === "App\\Events\\GiftedSubscriptionsEvent"
+            ? kickGift(asObj(parseJson(event.data)))
+            : null;
     if (msg) out.messages.push(msg);
   }
   return out;
@@ -182,7 +354,7 @@ export const twitchAdapter: PlatformAdapter = {
   prepare: async (env) => ({
     url: TWITCH_URL,
     hello: [
-      "CAP REQ :twitch.tv/tags",
+      "CAP REQ :twitch.tv/tags twitch.tv/commands",
       "PASS SCHMOOPIIE",
       `NICK justinfan${Math.floor(10_000 + Math.random() * 80_000)}`,
       `JOIN #${twitchChannel(env)}`,

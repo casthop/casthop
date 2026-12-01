@@ -16,5 +16,32 @@ describe("studio chat", { session: "host" }, () => {
     await screen.getByRole("button", "Pin this comment").click();
     await expect(screen.getByRole("button", "Unpin comment")).toBeVisible();
     await expect(screen.getByRole("status", "Pinned comment from Host")).toBeVisible();
+
+    await expect(screen.getByRole("button", "All messages")).toBeVisible();
+    await screen.getByRole("button", "Alerts only").click();
+    await expect(screen.getByText("No Super Chats, memberships, or subs yet.")).toBeVisible();
+    await expect(screen.getByText("hello booth")).not.toBeVisible();
+    await screen.getByRole("button", "Comments only").click();
+    await expect(screen.getByText("hello booth")).toBeVisible();
+  });
+
+  test("alerts show a marker and the filter hides comments", async ({ app, screen, studio }) => {
+    await app.open(`/studio/${studio.id}?shot=chat`);
+    await expect(screen.getByText("Super Chat $5.00")).toBeVisible();
+    await expect(screen.getByText("Keep going!")).toBeVisible();
+    await expect(screen.getByText("Audio sounds good from here.")).toBeVisible();
+
+    await screen.getByRole("button", "Alerts only").click();
+    await expect(screen.getByText("Keep going!")).toBeVisible();
+    await expect(screen.getByText("Audio sounds good from here.")).not.toBeVisible();
+
+    await screen.getByRole("button", "Comments only").click();
+    await expect(screen.getByText("Audio sounds good from here.")).toBeVisible();
+    await expect(screen.getByText("Super Chat $5.00")).not.toBeVisible();
+
+    await screen.getByRole("button", "Alerts only").click();
+    await screen.getByText("Keep going!").hover();
+    await screen.getByRole("button", "Pin this comment").click();
+    await expect(screen.getByRole("status", "Pinned comment from mia")).toBeVisible();
   });
 });

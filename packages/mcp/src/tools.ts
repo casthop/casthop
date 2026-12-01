@@ -106,7 +106,7 @@ export const tools: McpTool[] = [
   },
   {
     name: "get_chat",
-    description: "Studio chat log (last 100 messages).",
+    description: "Studio chat log (last 100 messages), including Super Chats, memberships, and subs.",
     inputSchema: {
       type: "object",
       properties: { id: { type: "string" } },

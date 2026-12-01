@@ -35,7 +35,7 @@ Base URL is your site (`http://127.0.0.1:5173` locally). JSON unless noted.
 | GET | `/api/studios/:id/recordings` | read | Mixed filename (on the Egress machine), captions, polls, per-person tracks |
 | GET | `/api/studios/:id/recordings/iso/:trackId` | read | Download a per-person recording |
 | GET | `/api/studios/:id/recordings/captions.vtt` | read | WebVTT |
-| GET | `/api/studios/:id/chat` | read | `{ "messages": […] }` last 100 lines |
+| GET | `/api/studios/:id/chat` | read | `{ "messages": […] }` last 100 lines. Super Chats, memberships and subs include `alert` (`kind`, optional `amount` and `tier`) |
 | GET | `/api/studios/:id/polls` | read | `{ "polls": […] }` current and saved polls |
 | POST | `/api/studios/:id/polls` | write | `{ "question": "…", "options": ["A", "B"] }` (2 to 5). Starts the poll. Viewers vote in chat with `1`, `2`, `3` |
 | GET | `/api/studios/:id/polls/:pollId` | read | One poll with counts |

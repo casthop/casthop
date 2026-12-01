@@ -61,6 +61,17 @@ export type MicChangeRequest = {
   to: string;
 };
 
+/** Paid or membership event mixed into studio chat. Absent on ordinary comments. */
+export type ChatAlertKind = "superChat" | "superSticker" | "member" | "giftedMembership" | "sub" | "bits";
+
+export type ChatAlert = {
+  kind: ChatAlertKind;
+  /** Display amount: "$5.00", "100", gift count, months. */
+  amount?: string;
+  /** Membership or sub plan name: "Gold", "Tier 2", "Prime". */
+  tier?: string;
+};
+
 export type ChatMessage = {
   id: string;
   from: string;
@@ -68,6 +79,7 @@ export type ChatMessage = {
   text: string;
   at: number;
   source: "studio" | "youtube" | "twitch" | "kick" | "linkedin" | "x";
+  alert?: ChatAlert;
 };
 
 export type PinnedChat = {
@@ -75,6 +87,7 @@ export type PinnedChat = {
   name: string;
   text: string;
   source: ChatMessage["source"];
+  alert?: ChatAlert;
 };
 
 export type PollStatus = "open" | "closed";

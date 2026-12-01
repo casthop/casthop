@@ -1,5 +1,4 @@
 import { test as base } from "@e2e-dev/web";
-import { expect } from "e2e";
 
 export type OpenedStudio = {
   id: string;
@@ -27,7 +26,9 @@ export const test = base.extend<{ studio: OpenedStudio }>({
       json: { title },
       headers: { cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; ") },
     });
-    expect(created.status).toBe(200);
+    if (created.status !== 200) {
+      throw new Error(`create studio: ${created.status} ${await created.text()}`);
+    }
     await use(studioFromBody(await created.json()));
   },
 });

@@ -7,6 +7,7 @@ import { startLiveProgramBuffer } from "../lib/live-program-buffer";
 import { isProgramAudioTrack, isTalkbackName } from "../lib/talkback";
 import { CaptionTracker } from "../lib/caption-overlay";
 import { egressLayoutMode, isPortraitLayout, shouldWriteLiveBuffer } from "../lib/egress-layout";
+import { composePinFrom } from "../../worker/chat-alert";
 import { HEARTBEAT_BEAT_MS } from "../../worker/egress";
 import type { LayoutMode } from "../lib/wasm";
 
@@ -142,7 +143,7 @@ export function EgressTemplate() {
           next,
           s.bannerTitle || s.title || "Casthop",
           s.bannerSubtitle || "live",
-          s.pinnedChat ? { name: s.pinnedChat.name, text: s.pinnedChat.text } : null,
+          s.pinnedChat ? composePinFrom(s.pinnedChat) : null,
           captions.view(s.captions, s.captionLine, Date.now()),
           s.poll?.showOnStream
             ? { question: s.poll.question, options: s.poll.options, total: s.poll.total }

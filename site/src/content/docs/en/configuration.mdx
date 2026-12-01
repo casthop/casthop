@@ -102,7 +102,7 @@ If you add a Content-Security-Policy, allow `https://static.cloudflareinsights.c
 
 ## Chat from streaming sites
 
-While you are live, comments from these sites show up in the studio chat. Hosts and co-hosts can pin one onto the video. Unset means the feature stays hidden. Nothing breaks.
+While you are live, comments from these sites show up in the studio chat, including Super Chats, memberships, Twitch subs and bits, and Kick subs. Hosts and co-hosts can pin one onto the video. Unset means the feature stays hidden. Nothing breaks. Paid events use the same settings as chat: YouTube `liveChatMessages.list`, Twitch IRC (`USERNOTICE` and the `bits` tag), and Kick's public chatroom socket. No extra API keys. If Kick stops sending subscription events on the guest feed, those alerts will not appear.
 
 | Name | What it does | Default |
 |---|---|---|

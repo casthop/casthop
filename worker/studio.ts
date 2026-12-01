@@ -728,7 +728,13 @@ export class StudioDurableObject {
       const chatId = typeof body.chatId === "string" ? body.chatId.slice(0, 80) : "";
       const msg = state.chat.find((m) => m.id === chatId);
       if (!msg) return json({ error: "comment not found" }, 404);
-      state.pinnedChat = { id: msg.id, name: msg.name, text: msg.text, source: msg.source };
+      state.pinnedChat = {
+        id: msg.id,
+        name: msg.name,
+        text: msg.text,
+        source: msg.source,
+        ...(msg.alert ? { alert: msg.alert } : {}),
+      };
       await this.putState(state);
       return json(publicState(state, { includeUrls: true }));
     }

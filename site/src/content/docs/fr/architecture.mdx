@@ -52,7 +52,7 @@ L’application est un Worker Hono avec un Durable Object par studio (scène, di
 
 ## Chat des destinations
 
-En direct, le Durable Object du studio lit le chat YouTube (`liveChatMessages.list`), Twitch et Kick quand leurs réglages sont présents (`worker/chat-ingest.ts`, `worker/chat-platforms.ts`). Les commentaires rejoignent la liste du chat de la salle. Les hôtes et les co-hôtes peuvent en épingler un sur l’overlay Canvas2D. Le curseur de sondage YouTube est exclu de l’état public du studio. X et LinkedIn ne sont pas lus.
+En direct, le Durable Object du studio lit le chat YouTube (`liveChatMessages.list`), Twitch et Kick quand leurs réglages sont présents (`worker/chat-ingest.ts`, `worker/chat-platforms.ts`). Les commentaires et les événements payants (Super Chats, adhésions, abonnements et bits Twitch, abonnements Kick) rejoignent la liste du chat de la salle. Les hôtes et les co-hôtes peuvent en épingler un sur l’overlay Canvas2D. Le curseur de sondage YouTube est exclu de l’état public du studio. X et LinkedIn ne sont pas lus.
 
 ## Pastille Live
 

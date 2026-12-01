@@ -95,6 +95,9 @@ EGRESS_TEMPLATE_URL=http://127.0.0.1:5173/egress-template
 # CASTHOP_HEARTBEAT_MS=
 # Override RTMP retry backoff. Unset = 1s, 2s, 4s, 8s, 16s, 30s. Set 0 in tests.
 # CASTHOP_BACKOFF_MS=
+# How many studios one local account can own. Default 20. Studio UI e2e creates
+# one per test on a single magic-link session, so keep this above that count.
+CASTHOP_MAX_STUDIOS=50
 
 # Hosted mode (optional). Every line is off unless set. See the Configuration docs.
 # Comma list of kid:secret (secret 32+ chars). Enables GET /api/auth/external.

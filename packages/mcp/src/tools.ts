@@ -114,6 +114,68 @@ export const tools: McpTool[] = [
     },
   },
   {
+    name: "list_polls",
+    description: "List live and saved polls for a studio, with vote counts.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string" } },
+      required: ["id"],
+    },
+  },
+  {
+    name: "create_poll",
+    description: "Start a poll with 2 to 5 options. Viewers vote in chat with 1, 2, 3. Needs write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        question: { type: "string" },
+        options: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 5 },
+      },
+      required: ["id", "question", "options"],
+    },
+  },
+  {
+    name: "end_poll",
+    description: "End the open poll. Needs write scope.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string" }, pollId: { type: "string" } },
+      required: ["id", "pollId"],
+    },
+  },
+  {
+    name: "show_poll",
+    description: "Show or hide the poll results bar on the stream. Needs write scope.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        pollId: { type: "string" },
+        show: { type: "boolean" },
+      },
+      required: ["id", "pollId", "show"],
+    },
+  },
+  {
+    name: "get_poll",
+    description: "One poll with vote counts.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string" }, pollId: { type: "string" } },
+      required: ["id", "pollId"],
+    },
+  },
+  {
+    name: "get_poll_csv",
+    description: "Download poll results as CSV.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string" }, pollId: { type: "string" } },
+      required: ["id", "pollId"],
+    },
+  },
+  {
     name: "list_clips",
     description: "List clips for a studio.",
     inputSchema: {
@@ -184,6 +246,54 @@ export async function callTool(cfg: CasthopEnv, name: string, args: Record<strin
   }
   if (name === "get_chat") {
     return (await casthopRequest(cfg, "GET", `/api/studios/${encodeURIComponent(asString(args.id))}/chat`)).json;
+  }
+  if (name === "list_polls") {
+    return (await casthopRequest(cfg, "GET", `/api/studios/${encodeURIComponent(asString(args.id))}/polls`)).json;
+  }
+  if (name === "create_poll") {
+    return (
+      await casthopRequest(cfg, "POST", `/api/studios/${encodeURIComponent(asString(args.id))}/polls`, {
+        question: asString(args.question),
+        options: Array.isArray(args.options) ? args.options : [],
+      })
+    ).json;
+  }
+  if (name === "end_poll") {
+    return (
+      await casthopRequest(
+        cfg,
+        "POST",
+        `/api/studios/${encodeURIComponent(asString(args.id))}/polls/${encodeURIComponent(asString(args.pollId))}`,
+        { end: true },
+      )
+    ).json;
+  }
+  if (name === "show_poll") {
+    return (
+      await casthopRequest(
+        cfg,
+        "POST",
+        `/api/studios/${encodeURIComponent(asString(args.id))}/polls/${encodeURIComponent(asString(args.pollId))}`,
+        { show: args.show === true },
+      )
+    ).json;
+  }
+  if (name === "get_poll") {
+    return (
+      await casthopRequest(
+        cfg,
+        "GET",
+        `/api/studios/${encodeURIComponent(asString(args.id))}/polls/${encodeURIComponent(asString(args.pollId))}`,
+      )
+    ).json;
+  }
+  if (name === "get_poll_csv") {
+    const res = await casthopRequest(
+      cfg,
+      "GET",
+      `/api/studios/${encodeURIComponent(asString(args.id))}/polls/${encodeURIComponent(asString(args.pollId))}/csv`,
+    );
+    return { contentType: res.contentType, text: res.text ?? "" };
   }
   if (name === "list_clips") {
     return (await casthopRequest(cfg, "GET", `/api/studios/${encodeURIComponent(asString(args.id))}/clips`)).json;

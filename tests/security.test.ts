@@ -114,12 +114,31 @@ test("publicState omits destChat cursor and includes pinnedChat", () => {
     ...state(secretUrl),
     destChat: { youtube: { liveChatId: "LC_secret", pageToken: "tok", nextPollAt: 9 } },
     pinnedChat: { id: "c1", name: "Ada", text: "hi", source: "youtube" as const },
+    poll: {
+      id: "p1",
+      question: "A or B?",
+      options: [
+        { label: "A", votes: 1 },
+        { label: "B", votes: 0 },
+      ],
+      status: "open" as const,
+      showOnStream: false,
+      startedAt: 1,
+      endedAt: null,
+      total: 1,
+    },
+    pollVotes: { "youtube:yt:UCabc": 0 },
+    polls: [],
   };
   const json = JSON.stringify(publicState(raw, { includeUrls: false }));
   assert.equal(json.includes("destChat"), false);
   assert.equal(json.includes("LC_secret"), false);
+  assert.equal(json.includes("pollVotes"), false);
+  assert.equal(json.includes("youtube:yt:UCabc"), false);
   const pub = publicState(raw, { includeUrls: false });
   assert.equal(pub.pinnedChat?.text, "hi");
+  assert.equal(pub.poll?.question, "A or B?");
+  assert.equal(pub.poll?.options[0]?.votes, 1);
 });
 
 test("parseRtmpUrl accepts rtmp/rtmps and rejects junk / private hosts", () => {

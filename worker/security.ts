@@ -223,6 +223,7 @@ export function publicState(state: StudioState, opts: { includeUrls: boolean }):
     micChangeRequests: state.micChangeRequests ?? [],
     chat: state.chat,
     pinnedChat: state.pinnedChat ?? null,
+    poll: state.poll ?? null,
     captions: state.captions ?? defaultCaptions(),
     // Not burned in means not on the stream, so not in public state either.
     captionLine: state.captions?.on && state.captions.burn ? (state.captionLine ?? null) : null,

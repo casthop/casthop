@@ -962,6 +962,67 @@ app.post("/api/studios/:id/pin", async (c) => {
   return new Response(res.body, { status: res.status, headers: res.headers });
 });
 
+app.post("/api/studios/:id/polls", async (c) => {
+  const id = c.req.param("id");
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const denied = writeScopeDenied(c, caller);
+  if (denied) return denied;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
+  if (!host) return c.json({ error: "host access required" }, 403);
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const res = await doAction(c.env, id, "poll-create", { ...body, hostKey: host.hostKey });
+  if (caller?.token) return jsonWithoutStreamKeys(res);
+  return new Response(res.body, { status: res.status, headers: res.headers });
+});
+
+app.get("/api/studios/:id/polls", async (c) => {
+  const id = c.req.param("id");
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
+  if (!host) return c.json({ error: "host access required" }, 403);
+  const res = await doAction(c.env, id, "polls-list", { hostKey: host.hostKey });
+  return new Response(res.body, { status: res.status, headers: res.headers });
+});
+
+app.get("/api/studios/:id/polls/:pollId/csv", async (c) => {
+  const id = c.req.param("id");
+  const pollId = c.req.param("pollId");
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
+  if (!host) return c.json({ error: "host access required" }, 403);
+  const res = await doAction(c.env, id, "poll-csv", { pollId, hostKey: host.hostKey });
+  return new Response(res.body, { status: res.status, headers: res.headers });
+});
+
+app.get("/api/studios/:id/polls/:pollId", async (c) => {
+  const id = c.req.param("id");
+  const pollId = c.req.param("pollId");
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
+  if (!host) return c.json({ error: "host access required" }, 403);
+  const res = await doAction(c.env, id, "poll-get", { pollId, hostKey: host.hostKey });
+  return new Response(res.body, { status: res.status, headers: res.headers });
+});
+
+app.post("/api/studios/:id/polls/:pollId", async (c) => {
+  const id = c.req.param("id");
+  const pollId = c.req.param("pollId");
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const denied = writeScopeDenied(c, caller);
+  if (denied) return denied;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
+  if (!host) return c.json({ error: "host access required" }, 403);
+  const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const res = await doAction(c.env, id, "poll-update", { ...body, pollId, hostKey: host.hostKey });
+  if (caller?.token) return jsonWithoutStreamKeys(res);
+  return new Response(res.body, { status: res.status, headers: res.headers });
+});
+
 app.post("/api/studios/:id/chat", async (c) => {
   const id = c.req.param("id");
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;

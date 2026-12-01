@@ -66,6 +66,7 @@ export function shotStudio(shot: ShotState): StudioView {
     pinnedChat: live
       ? { id: "c2", name: "pedro.dev", text: "Will you share the repo link?", source: "youtube" }
       : null,
+    poll: null,
     createdAt: at,
     talkback: null,
     micChangeRequests: [],

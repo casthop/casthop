@@ -29,6 +29,7 @@ export class FakeD1 implements D1Database {
       "used_jtis",
       "service_nonces",
       "api_tokens",
+      "waitlist",
     ]) {
       this.tables.set(name, []);
     }
@@ -537,6 +538,22 @@ export class FakeD1 implements D1Database {
         }
       }
       return { results: [], changes };
+    }
+    if (q === norm(Q.insertWaitlist)) {
+      const [email, use_case, source, created_at] = binds;
+      if (this.rows("waitlist").some((r) => r.email === email)) throw new Error("UNIQUE email");
+      this.rows("waitlist").push({ email, use_case, source, created_at, confirmed_at: null });
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.waitlistByEmail)) {
+      return { results: this.rows("waitlist").filter((r) => r.email === binds[0]).map(clone), changes: 0 };
+    }
+    if (q === norm(Q.confirmWaitlist)) {
+      const [confirmed_at, email] = binds;
+      const row = this.rows("waitlist").find((r) => r.email === email && r.confirmed_at == null);
+      if (!row) return { results: [], changes: 0 };
+      row.confirmed_at = confirmed_at;
+      return { results: [], changes: 1 };
     }
     if (q === norm(Q.bumpRate)) {
       const [key, nowBind, , windowBind] = binds;

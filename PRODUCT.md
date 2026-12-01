@@ -6,6 +6,6 @@ Audience: people who already stream talks, office hours, or product updates and 
 
 Hosts can issue API tokens so scripts and agents (MCP) can create studios, go live, and fetch recordings without a browser session.
 
-Operate mode. The two primary surfaces are the host studio (dark booth) and the guest join screen (light, before the booth).
+Operate mode. The two primary surfaces are the host studio (dark booth) and the guest join screen (light, before the booth). The marketing site has a waitlist for a hosted version; self-hosting stays free.
 
 Media hot paths (noise suppression, VAD/meters, layout compositor) are Rust compiled to WebAssembly. TypeScript stays on the UI and Worker glue. LiveKit remains the SFU.

@@ -102,6 +102,13 @@ export const SCHEMA = [
     last_used_at INTEGER
   )`,
   `CREATE INDEX IF NOT EXISTS api_tokens_account ON api_tokens(account_id)`,
+  `CREATE TABLE IF NOT EXISTS waitlist (
+    email TEXT PRIMARY KEY,
+    use_case TEXT,
+    source TEXT,
+    created_at INTEGER NOT NULL,
+    confirmed_at INTEGER
+  )`,
 ] as const;
 
 /** The studio list returns at most this many, newest first. */
@@ -192,6 +199,9 @@ export const Q = {
   countApiTokens: "SELECT COUNT(*) AS n FROM api_tokens WHERE account_id = ?",
   deleteApiToken: "DELETE FROM api_tokens WHERE id = ? AND account_id = ?",
   touchApiToken: "UPDATE api_tokens SET last_used_at = ? WHERE id = ?",
+  insertWaitlist: "INSERT INTO waitlist (email, use_case, source, created_at, confirmed_at) VALUES (?, ?, ?, ?, NULL)",
+  waitlistByEmail: "SELECT email, use_case, source, created_at, confirmed_at FROM waitlist WHERE email = ?",
+  confirmWaitlist: "UPDATE waitlist SET confirmed_at = ? WHERE email = ? AND confirmed_at IS NULL",
 } as const;
 
 const migrated = new WeakSet<object>();
@@ -739,4 +749,47 @@ export async function deleteApiToken(db: D1Database, id: string, accountId: stri
 
 export async function touchApiToken(db: D1Database, id: string, at = Date.now()): Promise<void> {
   await run(db, Q.touchApiToken, at, id);
+}
+
+export type WaitlistRow = {
+  email: string;
+  useCase: string | null;
+  source: string | null;
+  createdAt: number;
+  confirmedAt: number | null;
+};
+
+type WaitlistDbRow = {
+  email: string;
+  use_case: string | null;
+  source: string | null;
+  created_at: number;
+  confirmed_at: number | null;
+};
+
+function mapWaitlist(row: WaitlistDbRow): WaitlistRow {
+  return {
+    email: row.email,
+    useCase: row.use_case,
+    source: row.source,
+    createdAt: row.created_at,
+    confirmedAt: row.confirmed_at,
+  };
+}
+
+export async function insertWaitlist(
+  db: D1Database,
+  row: { email: string; useCase: string | null; source: string; createdAt: number; confirmedAt: null },
+): Promise<void> {
+  await run(db, Q.insertWaitlist, row.email, row.useCase, row.source, row.createdAt);
+}
+
+export async function waitlistByEmail(db: D1Database, email: string): Promise<WaitlistRow | null> {
+  const row = await first<WaitlistDbRow>(db, Q.waitlistByEmail, email);
+  return row ? mapWaitlist(row) : null;
+}
+
+export async function confirmWaitlist(db: D1Database, email: string, confirmedAt: number): Promise<boolean> {
+  const res = await db.prepare(Q.confirmWaitlist).bind(confirmedAt, email).run();
+  return (res.meta.changes ?? 0) > 0;
 }

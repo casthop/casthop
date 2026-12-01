@@ -71,6 +71,17 @@ Egress は LiveKit のサービスです。非表示のスタジオページを�
 | `MAIL_WEBHOOK_TOKEN` | Webhook の呼び出しごとに `Authorization: Bearer <token>` として送られ、メール側で検証できます。 | メール Webhook に認証が必要なとき。 | 未設定 |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | 「Sign in with GitHub」を有効にします。GitHub で OAuth アプリを作り、コールバックを `<PUBLIC_ORIGIN>/api/auth/github/callback` にします。 | GitHub でサインインしたいとき。未設定ならボタンは出ません。 | 未設定 |
 
+## ホスト版ウェイトリスト
+
+マーケティングサイト（`casthop-site`）がホスト版 Casthop の登録を受け付けます。スタジオの Worker も同じルートを出します。確認済みのアドレスだけがメンバーです。この経路が送るメールは確認の1通だけです。
+
+| 名前 | 役割 | いつ変えるか | 既定 |
+|---|---|---|---|
+| `WAITLIST_SECRET` | 確認リンク用の HMAC 秘密。なければ `HOST_KEY_SECRET`、その次に `LIVEKIT_API_SECRET`。 | LiveKit の秘密を持たない `casthop-site` で設定します。 | 未設定 |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` で確認メールを送りません。登録は保留のままです。フォームはリストに入ったと表示します。 | `MAIL_WEBHOOK_URL` を入れるまで、またはテスト。 | 未設定 |
+
+`MAIL_WEBHOOK_URL` がなく `CASTHOP_DEV` も `1` でないときは、フラグと同じく確認メールを送りません。
+
 ## 配信サイトのチャット
 
 ライブ中は、これらのサイトのコメントがスタジオのチャットに表示されます。ホストと共同ホストは、コメントを映像にピン留めできます。未設定の場合、この機能は表示されません。何も壊れません。

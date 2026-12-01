@@ -14,5 +14,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["src", "worker", "vite.config.ts", "scripts/worker-bench"]
+  "include": ["src", "worker", "site/worker.ts", "site/src/lib/hosted-offer.ts", "vite.config.ts", "scripts/worker-bench"]
 }

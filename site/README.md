@@ -12,14 +12,16 @@ bun run preview   # serve dist/ locally
 
 ## Editing
 
-- UI copy lives in `src/i18n/` (English is the source). Docs live in `src/content/docs/<locale>/*.mdx`. Frontmatter: `title`, `description`, `group`, `order`.
+- UI copy lives in `src/i18n/` (English is the source). The hosted waitlist founding offer is one string in `src/lib/hosted-offer.ts`. Docs live in `src/content/docs/<locale>/*.mdx`. Frontmatter: `title`, `description`, `group`, `order`.
 - The docs sidebar, "On this page" rail and Ctrl/Cmd-K search are built from those files. The search index is inlined in each docs page, so it works offline.
 - Fonts (Instrument Serif, Geist) are self-hosted through `@fontsource`. No runtime requests to third parties.
 - `public/studio.png` and `public/guest.png` are copies of `docs/screenshots/` in the repo root. `public/studio-2x.png` is the same studio shot at 2540×1520 for the home-page hero on high-DPI screens.
 
 ## Deploy
 
-`dist/` is plain static files. `site/wrangler.jsonc` is an assets-only Worker named `casthop-site` (so it does not collide with the studio Worker named `casthop`). Wrangler 4 reads JSONC in this directory; `pages_build_output_dir` is Pages-only and `wrangler deploy` rejects it.
+`dist/` is the static Astro build. `site/wrangler.jsonc` is a Worker named `casthop-site` (so it does not collide with the studio Worker named `casthop`). It serves those files and handles `POST /api/waitlist` plus `GET /api/waitlist/confirm`. Bind the same D1 database as the studio Worker (`casthop`). Wrangler 4 reads JSONC in this directory; `pages_build_output_dir` is Pages-only and `wrangler deploy` rejects it.
+
+Waitlist mail uses the same `MAIL_WEBHOOK_URL` as studio sign-in. Until that is set, set `WAITLIST_SKIP_CONFIRM_MAIL=1` so signups still succeed; they stay pending and do not count as members. Set `WAITLIST_SECRET` (or `HOST_KEY_SECRET`) so confirmation links can be signed. Set `PUBLIC_ORIGIN=https://casthop.com`.
 
 ```bash
 bun run build

@@ -4,6 +4,10 @@ User-facing changes, grouped by tagged release.
 
 ## [Unreleased]
 
+### Added
+
+- Hosted Casthop waitlist on the marketing site, with founding pricing for people who join. Signups are stored in D1, rate-limited, and confirmed with one signed email. Self-hosting stays free.
+
 ## [0.3.0] - 2026-12-01
 
 Features added since 0.2.0.

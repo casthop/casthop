@@ -51,9 +51,17 @@ EGRESS_TEMPLATE_URL=http://127.0.0.1:5173/egress-template
 # KICK_CHATROOM_ID=
 
 # Optional mail webhook. Unset = log the magic link to the Worker console.
-# POST JSON { to, subject, text }. No paid provider required.
+# POST JSON { to, subject, text }. No paid provider required. Also used for the
+# hosted waitlist confirmation mail (one message per address).
 # MAIL_WEBHOOK_URL=
 # MAIL_WEBHOOK_TOKEN=
+
+# Hosted waitlist on the marketing site. HMAC for confirm links; falls back to
+# HOST_KEY_SECRET, then LIVEKIT_API_SECRET. Set WAITLIST_SECRET on casthop-site.
+# WAITLIST_SECRET=
+# "1" skips the confirmation email. Signup stays pending and is not a member.
+# Use until MAIL_WEBHOOK_URL is set. The form still says you're on the list.
+# WAITLIST_SKIP_CONFIRM_MAIL=1
 
 # Public site URL for magic-link mail, co-host invites, and GitHub OAuth.
 # Unset locally (loopback Host is used). Set this in production so a spoofed Host cannot mint links to an attacker.

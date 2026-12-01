@@ -18,6 +18,8 @@ const overflowPaths = [
   "/docs/getting-started/",
   "/pt-BR/docs/getting-started/",
   "/de/docs/getting-started/",
+  "/privacy/",
+  "/pt-BR/privacy/",
 ] as const;
 const phoneWidths = [375, 320] as const;
 
@@ -113,6 +115,7 @@ try {
   }
 
   await open(page, "/", 1100);
+  assert.equal(await page.locator("#waitlist-h").count(), 1, "waitlist heading missing");
   assert.ok(await page.locator("header a.hv-nav-sec").first().isVisible(), "desktop Docs link should stay visible");
   assert.ok(await page.locator("header .nav-more-btn").isHidden(), "desktop should not show the menu button");
   assert.ok(await page.locator("header .lang-switch-name").isVisible(), "desktop language should stay the full name");

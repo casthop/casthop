@@ -218,6 +218,10 @@ export type Env = {
   GITHUB_CLIENT_SECRET?: string;
   MAIL_WEBHOOK_URL?: string;
   MAIL_WEBHOOK_TOKEN?: string;
+  /** HMAC for hosted waitlist confirm links. Falls back to HOST_KEY_SECRET, then LIVEKIT_API_SECRET. */
+  WAITLIST_SECRET?: string;
+  /** "1" does not send the waitlist confirmation email. Signup stays pending. */
+  WAITLIST_SKIP_CONFIRM_MAIL?: string;
   YOUTUBE_API_KEY?: string;
   YOUTUBE_LIVE_CHAT_ID?: string;
   YOUTUBE_VIDEO_ID?: string;

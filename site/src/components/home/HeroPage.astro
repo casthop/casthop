@@ -2,6 +2,7 @@
 import ExtLink from "../ExtLink.astro";
 import LanguageSwitcher from "../LanguageSwitcher.astro";
 import NavMore from "../NavMore.astro";
+import WaitlistSection from "./WaitlistSection.astro";
 import { GITHUB } from "../../lib/site";
 import { t, withLocale, type Locale } from "../../i18n";
 
@@ -24,6 +25,7 @@ const features = [
       <NavMore label={t(locale, "navMenu")} id="site-nav-more">
         <a href={withLocale(locale, "/docs/")}>{t(locale, "navDocs")}</a>
         <ExtLink href={GITHUB}>{t(locale, "navGithub")}</ExtLink>
+        <a href={`${home}#waitlist`}>{t(locale, "heroWaitlist")}</a>
       </NavMore>
       <LanguageSwitcher locale={locale} path="/" label={t(locale, "language")} />
       <a class="hv-btn hv-btn-quiet hv-nav-cta" href={withLocale(locale, "/docs/getting-started/")}>{t(locale, "navGetStarted")}</a>
@@ -42,6 +44,7 @@ const features = [
       <div class="hv-cta">
         <ExtLink href={GITHUB} class="hv-btn hv-btn-primary">{t(locale, "heroRepo")}</ExtLink>
         <a class="hv-link" href={withLocale(locale, "/docs/getting-started/")}>{t(locale, "heroDocs")} <span aria-hidden="true">→</span></a>
+        <a class="hv-link hv-waitlist-jump" href={`${home}#waitlist`}>{t(locale, "heroWaitlist")}</a>
       </div>
     </div>
     <div class="hv-shot-wrap">
@@ -80,6 +83,8 @@ const features = [
         <a class="hv-link" href={withLocale(locale, "/docs/self-hosting/")}>{t(locale, "ossDocs")} <span aria-hidden="true">→</span></a>
       </div>
     </section>
+
+    <WaitlistSection locale={locale} />
   </div>
 </main>
 
@@ -100,6 +105,7 @@ const features = [
       <p class="hv-small hv-label">{t(locale, "footerProject")}</p>
       <ExtLink href={GITHUB}>{t(locale, "navGithub")}</ExtLink>
       <ExtLink href={`${GITHUB}/blob/main/LICENSE`}>AGPL-3.0-only</ExtLink>
+      <a href={withLocale(locale, "/privacy/")}>{t(locale, "footerPrivacy")}</a>
     </nav>
   </div>
   <p class="hv-wrap hv-muted hv-small hv-footer-lic">{t(locale, "footerLicense")}</p>

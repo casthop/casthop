@@ -71,6 +71,17 @@ Hosts melden sich mit einem E-Mail-Link an. Gäste nie.
 | `MAIL_WEBHOOK_TOKEN` | Wird bei jedem Webhook-Aufruf als `Authorization: Bearer <token>` mitgeschickt, damit dein Mailer es prüfen kann. | Wenn dein Mail-Webhook Authentifizierung braucht. | nicht gesetzt |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Schaltet „Sign in with GitHub“ ein. Leg auf GitHub eine OAuth-App mit dem Callback `<PUBLIC_ORIGIN>/api/auth/github/callback` an. | Wenn du GitHub-Anmeldung willst. Ohne Wert ist der Button versteckt. | nicht gesetzt |
 
+## Gehostete Warteliste
+
+Die Marketing-Site (`casthop-site`) nimmt Einträge für gehostetes Casthop entgegen. Der Studio-Worker hat dieselben Routen. Nur bestätigte Adressen zählen als Mitglieder. Die Bestätigungs-E-Mail ist die einzige Mail dieses Pfads.
+
+| Name | Was es tut | Wann du es änderst | Standard |
+|---|---|---|---|
+| `WAITLIST_SECRET` | HMAC-Geheimnis für Bestätigungslinks. Fallback: `HOST_KEY_SECRET`, dann `LIVEKIT_API_SECRET`. | Auf `casthop-site`, das kein LiveKit-Secret hat. | nicht gesetzt |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` schickt keine Bestätigungs-E-Mail. Der Eintrag bleibt ausstehend. Das Formular sagt trotzdem, du stehst auf der Liste. | Bis `MAIL_WEBHOOK_URL` gesetzt ist, oder in Tests. | nicht gesetzt |
+
+Ohne `MAIL_WEBHOOK_URL` und ohne `CASTHOP_DEV=1` wird die Bestätigungs-Mail ebenso übersprungen.
+
 ## Chat von Streaming-Seiten
 
 Solange du live bist, erscheinen Kommentare dieser Seiten im Studio-Chat. Hosts und Co-Hosts können einen davon ins Video pinnen. Ohne Wert bleibt die Funktion versteckt. Nichts geht kaputt.

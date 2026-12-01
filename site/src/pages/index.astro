@@ -9,7 +9,9 @@ import HeroPage from "../components/home/HeroPage.astro";
   import { mountBackground } from "../components/heroes/runtime";
   import { grid } from "../components/heroes/grid";
   import { enhanceScroll } from "../components/home/scroll";
+  import { bindWaitlistForm } from "../components/home/waitlist-form";
   const canvas = document.getElementById("hero-canvas");
   if (canvas instanceof HTMLCanvasElement) mountBackground(canvas, grid);
   enhanceScroll();
+  bindWaitlistForm();
 </script>

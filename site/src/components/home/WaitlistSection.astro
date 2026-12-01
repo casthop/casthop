@@ -1,0 +1,63 @@
+---
+import { HOSTED_FOUNDING_OFFER } from "../../lib/hosted-offer";
+import { t, withLocale, type Locale } from "../../i18n";
+
+interface Props { locale: Locale; }
+const { locale } = Astro.props;
+const privacy = withLocale(locale, "/privacy/");
+---
+<section class="hv-wrap hv-waitlist hv-reveal" id="waitlist" aria-labelledby="waitlist-h">
+  <p class="hv-eyebrow">{t(locale, "waitlistEyebrow")}</p>
+  <h2 id="waitlist-h" class="hv-display hv-display-sm">{t(locale, "waitlistTitle")}</h2>
+  <p class="hv-waitlist-copy">{t(locale, "waitlistP1")}</p>
+  <p class="hv-waitlist-offer">{HOSTED_FOUNDING_OFFER}</p>
+
+  <form
+    class="hv-waitlist-form"
+    data-waitlist-form
+    data-ok={t(locale, "waitlistSuccess")}
+    data-invalid={t(locale, "waitlistInvalid")}
+    data-error={t(locale, "waitlistError")}
+    action="/api/waitlist"
+    method="post"
+  >
+    <div data-waitlist-fields>
+      <div class="hv-hp" aria-hidden="true">
+        <label>
+          {t(locale, "waitlistCompany")}
+          <input type="text" name="company" tabindex="-1" autocomplete="off" />
+        </label>
+      </div>
+      <input type="hidden" name="source" value={locale} />
+      <div class="hv-waitlist-row">
+        <label class="hv-field hv-field-grow">
+          <span>{t(locale, "waitlistEmail")}</span>
+          <input
+            type="email"
+            name="email"
+            required
+            autocomplete="email"
+            maxlength="254"
+            placeholder={t(locale, "waitlistEmailPh")}
+          />
+        </label>
+        <button type="submit" class="hv-btn hv-btn-primary" data-waitlist-submit>{t(locale, "waitlistSubmit")}</button>
+      </div>
+      <label class="hv-field">
+        <span>{t(locale, "waitlistUse")}</span>
+        <select name="use_case">
+          <option value="">{t(locale, "waitlistUseNone")}</option>
+          <option value="podcast">{t(locale, "waitlistUsePodcast")}</option>
+          <option value="webinars">{t(locale, "waitlistUseWebinars")}</option>
+          <option value="shows">{t(locale, "waitlistUseShows")}</option>
+          <option value="other">{t(locale, "waitlistUseOther")}</option>
+        </select>
+      </label>
+    </div>
+    <p class="hv-waitlist-status hv-small" data-waitlist-status role="status" hidden></p>
+    <p class="hv-muted hv-small hv-waitlist-note">
+      {t(locale, "waitlistPrivacy")}
+      <a class="hv-link" href={privacy}>{t(locale, "waitlistPrivacyLink")}</a>
+    </p>
+  </form>
+</section>

@@ -457,6 +457,18 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
       expect: { owner: 200, cohost: 200, guest: 200, signedOut: 200, expired: 200, outsider: 200 },
     },
     {
+      name: "POST waitlist",
+      path: "/api/waitlist",
+      init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "waitlist-matrix@example.com" }) },
+      expect: { owner: 200, cohost: 200, guest: 200, signedOut: 200, expired: 200, outsider: 200 },
+    },
+    {
+      name: "GET waitlist confirm missing",
+      path: "/api/waitlist/confirm",
+      init: {},
+      expect: { owner: 400, cohost: 400, guest: 400, signedOut: 400, expired: 400, outsider: 400 },
+    },
+    {
       name: "GET callback missing token",
       path: "/api/auth/callback",
       init: { redirect: "manual" },
@@ -957,6 +969,14 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
         row.init = {
           ...row.init,
           body: JSON.stringify({ email: `fresh-${who}@example.com` }),
+        };
+      }
+      if (row.name === "POST waitlist") {
+        headers.set("cf-connecting-ip", `203.0.113.${20 + whoIndex}`);
+        headers.set("Content-Type", "application/json");
+        row.init = {
+          ...row.init,
+          body: JSON.stringify({ email: `wait-${who}@example.com` }),
         };
       }
       const res = await app.request(pathFor(who, row.path), { ...row.init, headers }, envFor(who));

@@ -20,6 +20,7 @@ const fr: SiteMessages = {
     "Casthop est un studio live que vous hébergez vous-même. Faites entrer des invités par un lien, mettez jusqu’à six personnes sur scène, et envoyez un seul composite vers YouTube, LinkedIn et X.",
   heroRepo: "Ouvrir le dépôt",
   heroDocs: "Lire la documentation",
+  heroWaitlist: "Version hébergée : rejoindre la liste",
   heroAlt:
     "Le studio hôte Casthop avant le passage en direct : une cabine sombre, une scène à deux avec aperçus caméra, et le bouton blanc Passer en direct.",
 
@@ -50,6 +51,40 @@ const fr: SiteMessages = {
   ossGithub: "Voir sur GitHub",
   ossDocs: "Documentation self-hosting",
 
+  waitlistEyebrow: "Hébergé",
+  waitlistTitle: "Casthop hébergé arrive",
+  waitlistP1:
+    "Le même studio open source. Nous gérons les serveurs, vous n’avez rien à installer. L’auto-hébergement reste gratuit pour toujours.",
+  waitlistEmail: "E-mail",
+  waitlistEmailPh: "vous@example.com",
+  waitlistUse: "Pour quoi l’utiliseriez-vous ?",
+  waitlistUseNone: "Choisir (facultatif)",
+  waitlistUsePodcast: "Podcast",
+  waitlistUseWebinars: "Webinaires",
+  waitlistUseShows: "Émissions YouTube / Twitch",
+  waitlistUseOther: "Autre",
+  waitlistCompany: "Société",
+  waitlistSubmit: "Rejoindre la liste",
+  waitlistSuccess: "Vous êtes sur la liste.",
+  waitlistInvalid: "Indiquez un e-mail valide.",
+  waitlistError: "Ça n’a pas marché. Réessayez dans un instant.",
+  waitlistPrivacy: "Cet e-mail ne sert qu’à la liste d’attente hébergée.",
+  waitlistPrivacyLink: "Confidentialité",
+
+  privacyTitle: "Confidentialité — Casthop",
+  privacyHeading: "Confidentialité",
+  privacyDescription: "Ce que Casthop enregistre, et à quoi sert l’e-mail.",
+  privacyWaitlistTitle: "Liste d’attente hébergée",
+  privacyWaitlistP1:
+    "Si vous rejoignez la liste d’attente hébergée, nous gardons votre e-mail, l’usage facultatif choisi, la date d’inscription, la date de confirmation, et la page d’où vous veniez.",
+  privacyWaitlistP2:
+    "Nous envoyons un e-mail de confirmation avec un lien signé. Une fois confirmé, vous êtes sur la liste. Nous réécrirons à cette adresse seulement quand Casthop hébergé sera prêt, pour l’accès fondateur. Nous ne vendons pas la liste. Nous ne l’utilisons pas pour d’autres messages.",
+  privacyWaitlistP3: "Sans confirmation, l’inscription reste en attente et ne compte pas comme membre.",
+  privacyStudioTitle: "Comptes du studio",
+  privacyStudioP1:
+    "Le studio auto-hébergé est à part. La connexion y passe par un lien e-mail à usage unique si l’opérateur a configuré le mail. Ce n’est pas la liste d’attente.",
+  privacyCookies: "Ce site n’utilise pas de cookies d’analyse ni de publicité.",
+
   footerTagline: "Studio live open source dans le navigateur.",
   footerDocs: "Documentation",
   footerGettingStarted: "Premiers pas",
@@ -57,6 +92,7 @@ const fr: SiteMessages = {
   footerConfiguration: "Configuration",
   footerArchitecture: "Architecture",
   footerProject: "Projet",
+  footerPrivacy: "Confidentialité",
   footerLicense: "Casthop est sous licence AGPL-3.0-only.",
 
   docsChromeTitle: "Documentation Casthop",

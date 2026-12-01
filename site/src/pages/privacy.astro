@@ -1,0 +1,8 @@
+---
+import HeroBase from "../layouts/HeroBase.astro";
+import PrivacyPage from "../components/home/PrivacyPage.astro";
+import { t } from "../i18n";
+---
+<HeroBase locale="en" path="/privacy/" title={t("en", "privacyTitle")} description={t("en", "privacyDescription")}>
+  <PrivacyPage locale="en" />
+</HeroBase>

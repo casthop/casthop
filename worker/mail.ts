@@ -12,8 +12,10 @@ export class MailSendError extends Error {
   }
 }
 
+export type MailEnv = Pick<Env, "MAIL_WEBHOOK_URL" | "MAIL_WEBHOOK_TOKEN" | "CASTHOP_DEV">;
+
 /** Optional MAIL_WEBHOOK_URL POSTs JSON so a self-hosted sender can plug in. Console only in local/dev. */
-export function mailerFor(env: Env): MailSender {
+export function mailerFor(env: MailEnv): MailSender {
   const webhook = env.MAIL_WEBHOOK_URL?.trim();
   if (webhook) {
     const token = env.MAIL_WEBHOOK_TOKEN?.trim();

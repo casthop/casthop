@@ -71,6 +71,17 @@ Los anfitriones inician sesión con un enlace por correo. Los invitados nunca lo
 | `MAIL_WEBHOOK_TOKEN` | Se envía como `Authorization: Bearer <token>` en cada llamada al webhook, para que tu servicio de correo pueda verificarlo. | Si tu webhook de correo requiere autenticación. | sin definir |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Activa "Sign in with GitHub". Crea una OAuth app en GitHub con el callback `<PUBLIC_ORIGIN>/api/auth/github/callback`. | Si quieres inicio de sesión con GitHub. Sin definir, el botón se oculta. | sin definir |
 
+## Lista de espera alojada
+
+El sitio de marketing (`casthop-site`) recibe altas para Casthop alojado. El Worker del estudio expone las mismas rutas. Solo las direcciones confirmadas son miembros. El correo de confirmación es el único que envía este camino.
+
+| Name | Qué hace | Cuándo cambiarlo | Predeterminado |
+|---|---|---|---|
+| `WAITLIST_SECRET` | Secreto HMAC para los enlaces de confirmación. Si falta, `HOST_KEY_SECRET`, luego `LIVEKIT_API_SECRET`. | En `casthop-site`, que no tiene secreto de LiveKit. | sin definir |
+| `WAITLIST_SKIP_CONFIRM_MAIL` | `1` no envía el correo de confirmación. El alta queda pendiente. El formulario igual dice que estás en la lista. | Hasta que exista `MAIL_WEBHOOK_URL`, o en pruebas. | sin definir |
+
+Si `MAIL_WEBHOOK_URL` no está definido y `CASTHOP_DEV` no es `1`, el correo de confirmación se omite igual que con la bandera.
+
 ## Chat de los sitios de streaming
 
 Mientras estás en vivo, los comentarios de estos sitios aparecen en el chat del estudio. Los anfitriones y coanfitriones pueden fijar uno en el video. Sin definir, la función queda oculta. No se rompe nada.

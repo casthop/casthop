@@ -264,7 +264,7 @@ function kickGift(data: Record<string, unknown> | null): PlatformMessage | null 
   const gifted = Array.isArray(data.gifted_usernames)
     ? data.gifted_usernames.filter((n): n is string => typeof n === "string" && Boolean(n.trim()))
     : [];
-  const count = kickCount(gifted.length || data.gifter_total);
+  const count = kickCount(gifted.length);
   if (!gifter && !count) return null;
   const rawId =
     (typeof data.id === "string" && data.id) || `gift:${gifter}:${count}:${gifted.slice(0, 3).join(",")}`;

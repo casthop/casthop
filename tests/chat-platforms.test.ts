@@ -145,6 +145,18 @@ test("kick: subscription and gifted subs are alerts", () => {
   assert.equal(giftOut.messages[0]?.name, "ada");
   assert.equal(giftOut.messages[0]?.text, "a, b");
   assert.deepEqual(giftOut.messages[0]?.alert, { kind: "giftedMembership", amount: "2" });
+  const lifetime = JSON.stringify({
+    push: {
+      channel: "chatrooms.1.v2",
+      pub: {
+        data: {
+          event: "App\\Events\\GiftedSubscriptionsEvent",
+          data: JSON.stringify({ gifter_username: "ada", gifter_total: 12 }),
+        },
+      },
+    },
+  });
+  assert.equal(parseKick(lifetime).messages[0]?.alert?.amount, undefined);
 });
 
 test("kick: pong, acks, other events and junk are safe", () => {

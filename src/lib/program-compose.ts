@@ -1,4 +1,4 @@
-import { composeFrame, pickComposeBackend, pickComposeThread, spawnComposeWorker, type ComposeBackend, type ComposeCaption, type ComposePin, type ComposePoll } from "./compositor";
+import { composeFrame, pickComposeBackend, pickComposeThread, spawnComposeWorker, type ComposeBackend, type ComposeCaption, type ComposeHold, type ComposePin, type ComposePoll } from "./compositor";
 import type { ComposeWorkerIn, ComposeWorkerOut } from "./compose-messages";
 import { FRAME_SAMPLE_CAP, pushSample, supportsOffscreenCompose, supportsTrackGenerator, usedSamples } from "./compose-support";
 import { orderedComposeIds, type ComposeTileRole } from "./compose-sources";
@@ -26,6 +26,7 @@ export type ProgramCompose = {
     pin?: ComposePin | null,
     caption?: ComposeCaption | null,
     poll?: ComposePoll | null,
+    hold?: ComposeHold | null,
   ) => void;
   snapshot: () => Promise<ComposeStats>;
   stop: () => void;
@@ -137,8 +138,17 @@ async function startWorker(opts: {
       processors.delete(id);
       post(worker, { type: "remove", id });
     },
-    setMeta: (mode, title, subtitle, pin, caption, poll) => {
-      post(worker, { type: "meta", mode, title, subtitle, pin: pin ?? null, caption: caption ?? null, poll: poll ?? null });
+    setMeta: (mode, title, subtitle, pin, caption, poll, hold) => {
+      post(worker, {
+        type: "meta",
+        mode,
+        title,
+        subtitle,
+        pin: pin ?? null,
+        caption: caption ?? null,
+        poll: poll ?? null,
+        hold: hold ? { kind: hold.kind, title: hold.title, countdownTo: hold.countdownTo } : null,
+      });
     },
     snapshot: () =>
       new Promise((resolve, reject) => {
@@ -181,6 +191,7 @@ function startMain(opts: {
   let pin: ComposePin | null = null;
   let caption: ComposeCaption | null = null;
   let poll: ComposePoll | null = null;
+  let hold: ComposeHold | null = null;
   let backend = opts.backend;
   let raf = 0;
   let busy = false;
@@ -209,15 +220,19 @@ function startMain(opts: {
     const list = orderedComposeIds([...videos.keys()], (id) => roles.get(id))
       .map((id) => videos.get(id))
       .filter((v): v is HTMLVideoElement => Boolean(v && v.videoWidth > 0));
+    const holdVideo = hold
+      ? [...videos.entries()].find(([id]) => roles.get(id) === "hold")?.[1] ?? null
+      : null;
     void composeFrame({
       backend,
-      videos: list,
+      videos: hold ? [] : list,
       mode,
       title,
       subtitle,
       pin,
       caption,
       poll,
+      hold: hold ? { ...hold, video: holdVideo, now: Date.now() } : null,
       canvas: opts.canvas,
       width: opts.width,
       height: opts.height,
@@ -268,13 +283,14 @@ function startMain(opts: {
         video.remove();
       }
     },
-    setMeta: (nextMode, nextTitle, nextSubtitle, nextPin, nextCaption, nextPoll) => {
+    setMeta: (nextMode, nextTitle, nextSubtitle, nextPin, nextCaption, nextPoll, nextHold) => {
       mode = nextMode;
       title = nextTitle;
       subtitle = nextSubtitle;
       pin = nextPin ?? null;
       caption = nextCaption ?? null;
       poll = nextPoll ?? null;
+      hold = nextHold ?? null;
     },
     snapshot: async () => ({
       thread: "main",

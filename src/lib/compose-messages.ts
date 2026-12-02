@@ -1,6 +1,7 @@
 import type { ComposeBackend } from "./compose-backend";
 import type { ComposeTileRole } from "./compose-sources";
 import type { LayoutMode } from "./wasm";
+import type { HoldScreenKind } from "../../worker/types";
 
 export type ComposePin = { name: string; text: string };
 export type ComposeCaption = { name: string; text: string };
@@ -8,6 +9,12 @@ export type ComposePoll = {
   question: string;
   options: { label: string; votes: number }[];
   total: number;
+};
+
+export type ComposeHoldMeta = {
+  kind: HoldScreenKind;
+  title: string;
+  countdownTo: number | null;
 };
 
 export type ComposeWorkerIn =
@@ -30,6 +37,7 @@ export type ComposeWorkerIn =
       pin?: ComposePin | null;
       caption?: ComposeCaption | null;
       poll?: ComposePoll | null;
+      hold?: ComposeHoldMeta | null;
     }
   | { type: "snapshot" }
   | { type: "stop" };

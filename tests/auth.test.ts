@@ -553,6 +553,7 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
         }
         assert.equal(s.talkback, null);
         assert.deepEqual(s.micChangeRequests, []);
+        assert.equal(s.holdScreens.active, null);
       },
     },
     {
@@ -636,6 +637,17 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
       path: `/api/studios/${id}/banner`,
       init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: "Weekly" }) },
       expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+    },
+    {
+      name: "POST hold-screen",
+      path: `/api/studios/${id}/hold-screen`,
+      init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "brb" }) },
+      expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+      check: (who, body) => {
+        if (who !== "owner" && who !== "cohost") return;
+        const s = body as PublicStudio;
+        assert.equal(s.holdScreens.active, "brb");
+      },
     },
     {
       name: "POST chat as guest secret",

@@ -144,6 +144,14 @@ test("egress template still falls back through pickComposeBackend", () => {
   assert.match(src, /q\.get\("egressId"\) \|\| fromToken\.egressId/);
   assert.match(src, /sendEgressBeat\(studioId, token, egressId\)/);
   assert.match(src, /HEARTBEAT_BEAT_MS/);
+  assert.match(src, /holdScreenView/);
+});
+
+test("hold screens replace tiles on canvas2d and skip wasm blit", () => {
+  const src = readFileSync(join(root, "src/lib/compositor.ts"), "utf8");
+  assert.match(src, /drawHoldScreen2d/);
+  assert.match(src, /if \(opts\.hold\)/);
+  assert.match(src, /formatCountdown\(left\)/);
 });
 
 test("gpu compositor accepts OffscreenCanvas and VideoFrame", () => {

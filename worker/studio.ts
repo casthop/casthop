@@ -27,6 +27,12 @@ import {
 } from "./polls";
 import { defaultDestinations, destAspectOf, MAX_ON_STAGE, type CaptionCue, type ChatMessage, type Env, type IsoTrack, type LayoutId, type StudioState } from "./types";
 import {
+  defaultHoldScreens,
+  holdScreenView,
+  parseHoldScreenPatch,
+  shouldAutoSwitchToStage,
+} from "./hold-screen";
+import {
   ISO_CHUNK_MAX_BYTES,
   ISO_RESERVATION_TTL_MS,
   isoChunkFits,
@@ -289,6 +295,7 @@ export class StudioDurableObject {
         polls: [],
         pollVotes: {},
         captions: defaultCaptions(),
+        holdScreens: defaultHoldScreens(),
         createdAt: now,
       };
       await this.putState(state);
@@ -503,6 +510,23 @@ export class StudioDurableObject {
       state.bannerSubtitle = String(body.bannerSubtitle ?? state.bannerSubtitle).slice(0, 80);
       state.title = asName(body.title, state.title);
       await this.putState(state);
+      return json(publicState(state, { includeUrls: true }));
+    }
+
+    if (action === "hold-screen") {
+      if (!isHost) return json({ error: "host key required" }, 403);
+      const now = Date.now();
+      const next = parseHoldScreenPatch(body, state.holdScreens ?? defaultHoldScreens(), now);
+      if (!next) return json({ error: "invalid hold screen" }, 400);
+      state.holdScreens = next;
+      await this.putState(state);
+      const view = holdScreenView(next);
+      if (view && shouldAutoSwitchToStage(view, now)) {
+        state.holdScreens = { ...next, active: null, countdownArmed: false };
+        await this.putState(state);
+      } else if (next.countdownArmed && next.countdownTo != null) {
+        await this.scheduleWatch(next.countdownTo);
+      }
       return json(publicState(state, { includeUrls: true }));
     }
 
@@ -840,7 +864,17 @@ export class StudioDurableObject {
     await this.flushCaptions();
     const state = await this.getState();
     if (!state) return;
-    await this.watchAndChat(state);
+    await this.clearHoldScreenIfDue(state);
+    const latest = (await this.getState()) ?? state;
+    await this.watchAndChat(latest);
+  }
+
+  private async clearHoldScreenIfDue(state: StudioState): Promise<void> {
+    const screens = state.holdScreens ?? defaultHoldScreens();
+    const view = holdScreenView(screens);
+    if (!shouldAutoSwitchToStage(view, Date.now())) return;
+    state.holdScreens = { ...screens, active: null, countdownArmed: false };
+    await this.putState(state);
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {

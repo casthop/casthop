@@ -58,6 +58,10 @@ test("orderedComposeIds puts main sources first and keeps insertion order", () =
     orderedComposeIds(["a", "b"], () => "cam"),
     ["a", "b"],
   );
+  assert.deepEqual(
+    orderedComposeIds(["cam", "hold"], (id) => (id === "hold" ? "hold" : "cam")),
+    ["cam"],
+  );
 });
 
 test("file playback captures the video element, not the display", () => {
@@ -83,6 +87,6 @@ test("openMediaClip drops the video, blob URL, and AudioContext if captureStream
 test("egress template feeds screen share into the main compose tile", () => {
   const src = readFileSync(join(root, "src/pages/EgressTemplate.tsx"), "utf8");
   assert.match(src, /Track\.Source\.ScreenShare/);
-  assert.match(src, /role = track\.source === Track\.Source\.ScreenShare \? "main" : "cam"/);
+  assert.match(src, /isHoldMediaName\(trackName\) \? "hold" : track\.source === Track\.Source\.ScreenShare \? "main" : "cam"/);
   assert.match(src, /compose\.addSource\(id, track\.mediaStreamTrack, role\)/);
 });

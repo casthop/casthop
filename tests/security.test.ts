@@ -326,7 +326,7 @@ test("egress template attaches unmuted audio tracks", () => {
   assert.match(src, /el\.muted = false/);
   assert.match(src, /document\.body\.appendChild\(el\)/);
   assert.match(src, /if \(track\.kind === Track\.Kind\.Audio\)/);
-  assert.match(src, /isProgramAudioTrack/);
+  assert.match(src, /shouldAttachProgramAudio/);
   assert.match(src, /isTalkbackName/);
   assert.match(src, /room\.connect\(url, token\)\.then\(signalReady\)/);
 });

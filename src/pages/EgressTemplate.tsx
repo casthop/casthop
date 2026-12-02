@@ -1,10 +1,16 @@
 import { useEffect, useRef } from "react";
-import { Room, RoomEvent, Track } from "livekit-client";
+import { RemoteTrackPublication, Room, RoomEvent, Track, type TrackPublication } from "livekit-client";
 import { pickComposeBackend, VERT_H, VERT_W } from "../lib/compositor";
 import { startProgramCompose, type ProgramCompose } from "../lib/program-compose";
 import { getStudio, sendEgressBeat } from "../lib/api";
 import { startLiveProgramBuffer } from "../lib/live-program-buffer";
-import { isProgramAudioTrack, isTalkbackName } from "../lib/talkback";
+import { isTalkbackName } from "../lib/talkback";
+import {
+  holdScreenView,
+  isHoldMediaName,
+  shouldAttachProgramAudio,
+  shouldComposeVideoTrack,
+} from "../../worker/hold-screen";
 import { CaptionTracker } from "../lib/caption-overlay";
 import { egressLayoutMode, isPortraitLayout, shouldWriteLiveBuffer } from "../lib/egress-layout";
 import { composePinFrom } from "../../worker/chat-alert";
@@ -17,6 +23,7 @@ import type { LayoutMode } from "../lib/wasm";
  *
  * Audio tracks are attached unmuted so tab capture includes program sound.
  * Video is composed on a Worker + OffscreenCanvas when the browser allows it.
+ * A hold screen drops camera/mic from this tab mix without unpublishing the room.
  */
 export function EgressTemplate() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -39,34 +46,46 @@ export function EgressTemplate() {
     const room = new Room({ adaptiveStream: false, dynacast: false });
     const audios: HTMLMediaElement[] = [];
     const videoEls: HTMLVideoElement[] = [];
+    const composed = new Set<string>();
     let compose: ProgramCompose | null = null;
     let liveBuffer: { stop: () => void; addAudio: (el: HTMLMediaElement) => void } | null = null;
     let cancelled = false;
+    let holdActive = false;
 
-    const attach = (track: Track, trackName?: string) => {
+    const trackId = (track: Track) => track.sid ?? track.mediaStreamTrack.id;
+
+    const attachAudio = (track: Track) => {
+      if (track.attachedElements.length) return;
+      const el = track.attach() as HTMLMediaElement;
+      el.autoplay = true;
+      el.muted = false;
+      (el as HTMLAudioElement).volume = 1;
+      el.style.position = "absolute";
+      el.style.width = "0";
+      el.style.height = "0";
+      el.style.opacity = "0";
+      document.body.appendChild(el);
+      audios.push(el);
+      liveBuffer?.addAudio(el);
+      void el.play().catch(() => undefined);
+    };
+
+    const detachAudio = (track: Track) => {
+      track.detach().forEach((el) => {
+        (el as HTMLMediaElement).muted = true;
+        (el as HTMLAudioElement).volume = 0;
+        el.remove();
+      });
+    };
+
+    const attachVideo = (track: Track, trackName?: string) => {
       if (!compose) return;
-      if (track.kind === Track.Kind.Audio) {
-        // Talkback is a private IFB track; tab capture would pick it up if attached.
-        if (!isProgramAudioTrack({ kind: "audio", name: trackName })) return;
-        const el = track.attach() as HTMLMediaElement;
-        el.autoplay = true;
-        el.muted = false;
-        (el as HTMLAudioElement).volume = 1;
-        el.style.position = "absolute";
-        el.style.width = "0";
-        el.style.height = "0";
-        el.style.opacity = "0";
-        document.body.appendChild(el);
-        audios.push(el);
-        liveBuffer?.addAudio(el);
-        void el.play().catch(() => undefined);
-        return;
-      }
-      if (track.kind !== Track.Kind.Video) return;
-      const id = track.sid ?? track.mediaStreamTrack.id;
-      const role = track.source === Track.Source.ScreenShare ? "main" : "cam";
+      const id = trackId(track);
+      if (composed.has(id)) return;
+      const role = isHoldMediaName(trackName) ? "hold" : track.source === Track.Source.ScreenShare ? "main" : "cam";
       if (compose.thread === "worker") {
         compose.addSource(id, track.mediaStreamTrack, role);
+        composed.add(id);
         return;
       }
       const el = track.attach() as HTMLVideoElement;
@@ -80,16 +99,101 @@ export function EgressTemplate() {
       document.body.appendChild(el);
       videoEls.push(el);
       compose.addSource(id, el, role);
+      composed.add(id);
+    };
+
+    const detachVideo = (track: Track) => {
+      const id = trackId(track);
+      if (composed.has(id)) {
+        compose?.removeSource(id);
+        composed.delete(id);
+      }
+      track.detach().forEach((el) => el.remove());
+    };
+
+    const syncPub = (pub: TrackPublication) => {
+      const remote = pub instanceof RemoteTrackPublication ? pub : null;
+      if (isTalkbackName(pub.trackName)) {
+        remote?.setSubscribed(false);
+        return;
+      }
+      const name = pub.trackName;
+      if (pub.kind === Track.Kind.Audio) {
+        const want = shouldAttachProgramAudio({ holdActive, kind: "audio", name });
+        remote?.setSubscribed(want);
+        const track = pub.track;
+        if (!track) return;
+        if (want) attachAudio(track);
+        else detachAudio(track);
+        return;
+      }
+      if (pub.kind !== Track.Kind.Video) return;
+      const want = shouldComposeVideoTrack({ holdActive, kind: "video", name });
+      remote?.setSubscribed(want);
+      const track = pub.track;
+      if (!track) return;
+      if (want) attachVideo(track, name);
+      else detachVideo(track);
+    };
+
+    const syncAll = () => {
+      for (const participant of [room.localParticipant, ...room.remoteParticipants.values()]) {
+        for (const pub of participant.trackPublications.values()) syncPub(pub);
+      }
+    };
+
+    const attach = (track: Track, trackName?: string) => {
+      if (!compose) return;
+      if (track.kind === Track.Kind.Audio) {
+        if (!shouldAttachProgramAudio({ holdActive, kind: "audio", name: trackName })) return;
+        attachAudio(track);
+        return;
+      }
+      if (track.kind !== Track.Kind.Video) return;
+      if (!shouldComposeVideoTrack({ holdActive, kind: "video", name: trackName })) return;
+      attachVideo(track, trackName);
     };
 
     const detach = (track: Track) => {
-      compose?.removeSource(track.sid ?? track.mediaStreamTrack.id);
-      track.detach().forEach((el) => el.remove());
+      detachVideo(track);
+      detachAudio(track);
     };
 
     const fromToken = templateFromToken(token);
     const studioId = fromToken.room;
     const egressId = q.get("egressId") || fromToken.egressId;
+    const captions = new CaptionTracker();
+
+    const applyStudio = (s: Awaited<ReturnType<typeof getStudio>>) => {
+      const next: LayoutMode = portrait
+        ? "portrait"
+        : s.layout === "solo" || s.layout === "side" || s.layout === "screen"
+          ? s.layout
+          : "grid";
+      const hold = holdScreenView(s.holdScreens);
+      const nextHold = Boolean(hold);
+      compose?.setMeta(
+        next,
+        s.bannerTitle || s.title || "Casthop",
+        s.bannerSubtitle || "live",
+        s.pinnedChat ? composePinFrom(s.pinnedChat) : null,
+        captions.view(s.captions, s.captionLine, Date.now()),
+        s.poll?.showOnStream
+          ? { question: s.poll.question, options: s.poll.options, total: s.poll.total }
+          : null,
+        hold ? { kind: hold.kind, title: hold.title, countdownTo: hold.countdownTo } : null,
+      );
+      if (nextHold !== holdActive) {
+        holdActive = nextHold;
+        syncAll();
+      }
+    };
+
+    const pullMeta = () => {
+      if (!studioId) return;
+      void getStudio(studioId).then(applyStudio);
+      if (token && egressId) void sendEgressBeat(studioId, token, egressId).catch(() => undefined);
+    };
 
     void (async () => {
       compose = await startProgramCompose({
@@ -105,9 +209,14 @@ export function EgressTemplate() {
         compose.stop();
         return;
       }
-      room.on(RoomEvent.TrackPublished, (pub) => {
-        if (isTalkbackName(pub.trackName)) pub.setSubscribed(false);
-      });
+      if (studioId) {
+        try {
+          applyStudio(await getStudio(studioId));
+        } catch {
+          /* first meta comes from the interval */
+        }
+      }
+      room.on(RoomEvent.TrackPublished, (pub) => syncPub(pub));
       room.on(RoomEvent.TrackSubscribed, (track, pub) => {
         if (isTalkbackName(pub.trackName)) {
           pub.setSubscribed(false);
@@ -130,29 +239,6 @@ export function EgressTemplate() {
       }
     })();
 
-    const captions = new CaptionTracker();
-    const pullMeta = () => {
-      if (!studioId) return;
-      void getStudio(studioId).then((s) => {
-        const next: LayoutMode = portrait
-          ? "portrait"
-          : s.layout === "solo" || s.layout === "side" || s.layout === "screen"
-            ? s.layout
-            : "grid";
-        compose?.setMeta(
-          next,
-          s.bannerTitle || s.title || "Casthop",
-          s.bannerSubtitle || "live",
-          s.pinnedChat ? composePinFrom(s.pinnedChat) : null,
-          captions.view(s.captions, s.captionLine, Date.now()),
-          s.poll?.showOnStream
-            ? { question: s.poll.question, options: s.poll.options, total: s.poll.total }
-            : null,
-        );
-      });
-      if (token && egressId) void sendEgressBeat(studioId, token, egressId).catch(() => undefined);
-    };
-    pullMeta();
     const metaTimer = window.setInterval(pullMeta, HEARTBEAT_BEAT_MS);
 
     return () => {

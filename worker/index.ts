@@ -959,6 +959,17 @@ app.post("/api/studios/:id/banner", async (c) => {
   return new Response(res.body, { status: res.status, headers: res.headers });
 });
 
+app.post("/api/studios/:id/hold-screen", async (c) => {
+  const id = c.req.param("id");
+  const sess = await loadSession(c);
+  attachSessionCookie(c, sess?.cookie);
+  const host = await hostAuth(c.env, id, sess?.account);
+  if (!host) return c.json({ error: "host access required" }, 403);
+  const body = await c.req.json().catch(() => ({}));
+  const res = await doAction(c.env, id, "hold-screen", { ...(body as object), hostKey: host.hostKey });
+  return new Response(res.body, { status: res.status, headers: res.headers });
+});
+
 app.post("/api/studios/:id/pin", async (c) => {
   const id = c.req.param("id");
   const sess = await loadSession(c);

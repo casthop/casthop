@@ -6,6 +6,7 @@ User-facing changes, grouped by tagged release.
 
 ### Added
 
+- Hosts can put up Starting soon, Be right back, and Thanks for watching screens in one click, with an optional image or looping MP4/WebM and a short title. Starting soon can count down to a chosen time and optionally switch back to the stage at zero. Cameras and mics stay off the stream and recording while a screen is up; people in the studio can still talk. The screen is drawn on both 16:9 and 9:16 outputs.
 - Studio chat shows YouTube Super Chats, Super Stickers, new members and gifted memberships, Twitch subs and bits, and Kick subs. A filter shows chat, alerts, or both. Hosts can pin an alert onto the video the same way as a comment. Alerts are stored with the show chat and returned by `GET /api/studios/:id/chat` and the MCP `get_chat` tool.
 - Hosts can run a live poll with 2 to 5 options. Viewers vote in YouTube, Twitch, Kick, and studio chat by typing 1, 2, 3 (one vote per viewer per platform). A results bar can be shown on the stream and hidden again. Results stay with the show, with a CSV export from the studio, HTTP API, and MCP server.
 - Hosted Casthop waitlist on the marketing site, with founding pricing for people who join. Signups stay pending until a confirmation link is clicked. If mail is off, the form says the address was saved; a later signup or a manual resend can send the mail once it is configured. Self-hosting stays free.

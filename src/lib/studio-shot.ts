@@ -83,6 +83,13 @@ export function shotStudio(shot: ShotState): StudioView {
     captionLine: null,
     separateRecordings: false,
     isoSessionId: null,
+    holdScreens: {
+      active: null,
+      titles: { starting: "Starting soon", brb: "Be right back", thanks: "Thanks for watching" },
+      countdownTo: null,
+      autoSwitch: false,
+      countdownArmed: false,
+    },
   };
   return { ...studio, viewerRole: "owner" };
 }

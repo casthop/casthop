@@ -1023,6 +1023,80 @@ a {
   height: 12px;
 }
 
+.studio .hold-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.studio .hold-seg button {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--mu2);
+  white-space: nowrap;
+}
+
+.studio .hold-seg button.on {
+  background: var(--s2);
+  color: var(--tx);
+}
+
+.studio .holdov {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #0b0b0d;
+  padding: 24px;
+  text-align: center;
+}
+
+.studio .holdov img,
+.studio .holdov video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.55;
+}
+
+.studio .holdov b,
+.studio .holdov .count {
+  position: relative;
+}
+
+.studio .holdov b {
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.studio .holdov .count {
+  font-size: 48px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio .hold-file .hint {
+  margin: 4px 0 8px;
+  color: var(--mu);
+  font-size: 12px;
+}
+
+.studio .sidepanel .hold-seg {
+  margin-top: 0;
+}
+
 .studio .dock {
   display: flex;
   align-items: center;

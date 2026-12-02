@@ -1,5 +1,5 @@
-import { composeFrame, type ComposeBackend, type ComposePoll } from "../lib/compositor";
-import type { ComposeWorkerIn, ComposeWorkerOut } from "../lib/compose-messages";
+import { composeFrame, type ComposeBackend, type ComposeHold, type ComposePoll } from "../lib/compositor";
+import type { ComposeHoldMeta, ComposeWorkerIn, ComposeWorkerOut } from "../lib/compose-messages";
 import { FRAME_SAMPLE_CAP, pushSample, usedSamples } from "../lib/compose-support";
 import { orderedComposeIds, type ComposeTileRole } from "../lib/compose-sources";
 import type { LayoutMode } from "../lib/wasm";
@@ -22,6 +22,7 @@ let subtitle = "live";
 let pin: { name: string; text: string } | null = null;
 let caption: { name: string; text: string } | null = null;
 let poll: ComposePoll | null = null;
+let holdMeta: ComposeHoldMeta | null = null;
 let writer: WritableStreamDefaultWriter<VideoFrame> | null = null;
 let busy = false;
 let timer = 0;
@@ -48,6 +49,14 @@ function sources(): VideoFrame[] {
   return out;
 }
 
+function holdFrame(): VideoFrame | null {
+  for (const id of order) {
+    if (roles.get(id) !== "hold") continue;
+    return tiles.get(id) ?? null;
+  }
+  return null;
+}
+
 async function writeOutput(): Promise<void> {
   if (!writer || !canvas) return;
   const vf = new VideoFrame(canvas, { timestamp: Math.round(performance.now() * 1000), alpha: "discard" });
@@ -60,15 +69,19 @@ async function writeOutput(): Promise<void> {
 
 async function composeOnce(): Promise<void> {
   if (!canvas || !running) return;
+  const hold: ComposeHold | null = holdMeta
+    ? { ...holdMeta, video: holdFrame(), now: Date.now() }
+    : null;
   const result = await composeFrame({
     backend,
-    videos: sources(),
+    videos: hold ? [] : sources(),
     mode,
     title,
     subtitle,
     pin,
     caption,
     poll,
+    hold,
     canvas,
     width: canvas.width,
     height: canvas.height,
@@ -190,6 +203,7 @@ self.onmessage = (ev: MessageEvent<ComposeWorkerIn>) => {
     pin = msg.pin ?? null;
     caption = msg.caption ?? null;
     poll = msg.poll ?? null;
+    holdMeta = msg.hold ?? null;
     return;
   }
   if (msg.type === "snapshot") {

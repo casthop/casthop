@@ -1,5 +1,6 @@
 import { defaultCaptions } from "./captions";
 import { destAspectOf, type DestAspect, type Destination, type DestStatus, type LivePhase, type StudioState } from "./types";
+import { defaultHoldScreens } from "./hold-screen";
 
 export const WATCH_MS = 3_000;
 export const EMPTY_GRACE_MS = 45_000;
@@ -763,6 +764,7 @@ export function normalizeStudio(state: StudioState): StudioState {
     isoTracks: state.isoTracks ?? [],
     talkback: state.talkback ?? null,
     micChangeRequests: state.micChangeRequests ?? [],
+    holdScreens: state.holdScreens ?? defaultHoldScreens(),
     destinations: state.destinations.map((d) => ({
       ...d,
       aspect: destAspectOf(d),

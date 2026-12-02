@@ -35,6 +35,7 @@ import {
   setDestinations,
   setLayout,
   setBanner,
+  setHoldScreen,
   setCaptions,
   setLive,
   setSeparateRecordings,
@@ -67,6 +68,25 @@ import {
   validateMediaClip,
   type MediaClipHandle,
 } from "../lib/media-clip";
+import {
+  HOLD_MEDIA_MAX_LABEL,
+  holdMediaKind,
+  openHoldMedia,
+  validateHoldMedia,
+  type HoldMediaHandle,
+} from "../lib/hold-media";
+import {
+  defaultHoldScreens,
+  formatCountdown,
+  HOLD_SCREEN_KINDS,
+  holdScreenView,
+  remainingMs,
+  shouldAutoSwitchToStage,
+  toDatetimeLocalValue,
+  HOLD_MEDIA_AUDIO_TRACK_NAME,
+  HOLD_MEDIA_TRACK_NAME,
+  isHoldMediaName,
+} from "../../worker/hold-screen";
 import { loadSession, saveSession } from "../lib/session";
 import { canConnectToStudio } from "../lib/studio-entry";
 import { SHOT_LIVE_MS, shotFromUrl, shotStudio } from "../lib/studio-shot";
@@ -91,11 +111,12 @@ import {
   type IsoTrack,
   type LayoutId,
   type ParticipantInfo,
+  type HoldScreenKind,
   type PublicDestination,
 } from "../../worker/types";
 import { outputPhase } from "../../worker/egress";
 
-type PanelId = "chat" | "destinations" | "lower-third" | "settings" | "recordings" | "polls";
+type PanelId = "chat" | "destinations" | "lower-third" | "settings" | "recordings" | "polls" | "screens";
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;
 
 function destStatusLabel(
@@ -314,6 +335,10 @@ export function Studio() {
   const mediaClipRef = useRef<MediaClipHandle | null>(null);
   const mediaFileRef = useRef<HTMLInputElement>(null);
   const [mediaClip, setMediaClip] = useState<{ name: string; playing: boolean } | null>(null);
+  const holdMediaRef = useRef<HoldMediaHandle | null>(null);
+  const holdSwitchRef = useRef(false);
+  const [holdFiles, setHoldFiles] = useState<Partial<Record<HoldScreenKind, File>>>({});
+  const [holdFileBusy, setHoldFileBusy] = useState(false);
   const [error, setError] = useState("");
   const [chatDraft, setChatDraft] = useState("");
   const [youtubeChat, setYoutubeChat] = useState(Boolean(shot));
@@ -652,6 +677,8 @@ export function Studio() {
       originalAudioRef.current = null;
       mediaClipRef.current?.stop();
       mediaClipRef.current = null;
+      holdMediaRef.current?.stop();
+      holdMediaRef.current = null;
       window.clearTimeout(refreshTimer);
       current?.disconnect();
     };
@@ -837,6 +864,85 @@ export function Studio() {
       media.extra?.getTracks().forEach((track) => track.stop());
     };
   }, []);
+
+  useEffect(() => {
+    if (!room) return;
+    const els: HTMLMediaElement[] = [];
+    const sync = () => {
+      for (const participant of room.remoteParticipants.values()) {
+        for (const pub of participant.trackPublications.values()) {
+          if (pub.kind !== Track.Kind.Audio) continue;
+          if (isTalkbackName(pub.trackName) || isHoldMediaName(pub.trackName)) continue;
+          if (!pub.isSubscribed) pub.setSubscribed(true);
+          const track = pub.audioTrack;
+          if (!track || track.attachedElements.length) continue;
+          const el = track.attach() as HTMLMediaElement;
+          el.autoplay = true;
+          (el as HTMLAudioElement).volume = 1;
+          el.style.position = "absolute";
+          el.style.width = "0";
+          el.style.height = "0";
+          document.body.appendChild(el);
+          els.push(el);
+          void el.play().catch(() => undefined);
+        }
+      }
+    };
+    sync();
+    room.on(RoomEvent.TrackPublished, sync);
+    room.on(RoomEvent.TrackSubscribed, sync);
+    room.on(RoomEvent.TrackUnsubscribed, sync);
+    room.on(RoomEvent.ParticipantConnected, sync);
+    room.on(RoomEvent.ParticipantDisconnected, sync);
+    return () => {
+      room.off(RoomEvent.TrackPublished, sync);
+      room.off(RoomEvent.TrackSubscribed, sync);
+      room.off(RoomEvent.TrackUnsubscribed, sync);
+      room.off(RoomEvent.ParticipantConnected, sync);
+      room.off(RoomEvent.ParticipantDisconnected, sync);
+      for (const el of els) el.remove();
+    };
+  }, [room]);
+
+  const holdView = holdScreenView(studio?.holdScreens);
+
+  useEffect(() => {
+    const kind = holdView?.kind ?? null;
+    const file = kind ? holdFiles[kind] : undefined;
+    let cancelled = false;
+    void (async () => {
+      if (!kind || !file || shot || !isHost) {
+        await stopHoldMedia();
+        return;
+      }
+      await stopHoldMedia();
+      if (cancelled) return;
+      let handle: HoldMediaHandle;
+      try {
+        handle = openHoldMedia(file);
+      } catch {
+        setError(t("errHoldMedia"));
+        return;
+      }
+      holdMediaRef.current = handle;
+      try {
+        await handle.play();
+        if (cancelled) {
+          handle.stop();
+          return;
+        }
+        const participant = room?.localParticipant;
+        if (participant) await publishHoldMedia(participant, handle.stream);
+      } catch {
+        handle.stop();
+        if (holdMediaRef.current === handle) holdMediaRef.current = null;
+        setError(t("errHoldMedia"));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [holdView?.kind, holdFiles, room, shot, isHost, t]);
 
   useEffect(() => {
     if (!goLiveOpen) return;
@@ -1175,6 +1281,97 @@ export function Studio() {
       setStudio((prev) => mergeStudio(prev, next, prev?.viewerRole ?? "guest"));
     } catch (err) {
       setError(err instanceof Error ? err.message : t("errLayout"));
+    }
+  }
+
+  async function persistHoldScreen(patch: {
+    kind?: HoldScreenKind | null;
+    title?: string;
+    countdownTo?: number | null;
+    autoSwitch?: boolean;
+    saveOnly?: boolean;
+  }) {
+    if (!isHost || !studio) return;
+    const cur = studio.holdScreens ?? defaultHoldScreens();
+    const nextScreens = {
+      ...cur,
+      titles: { ...cur.titles },
+      active: patch.saveOnly || patch.kind === undefined ? cur.active : patch.kind,
+      countdownTo: patch.countdownTo === undefined ? cur.countdownTo : patch.countdownTo,
+      autoSwitch: patch.autoSwitch === undefined ? cur.autoSwitch : patch.autoSwitch,
+    };
+    const titleKind = patch.kind === undefined ? nextScreens.active : patch.kind;
+    if (patch.title && titleKind) nextScreens.titles[titleKind] = patch.title;
+    setStudio((prev) => (prev ? { ...prev, holdScreens: nextScreens } : prev));
+    if (shot) return;
+    try {
+      const next = await setHoldScreen(id, patch);
+      setStudio((prev) => mergeStudio(prev, next, prev?.viewerRole ?? "guest"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("errHold"));
+      if (!shot) void getStudio(id).then((s) => setStudio((prev) => (prev ? mergeStudio(prev, s, prev.viewerRole) : prev)));
+    }
+  }
+
+  async function onHoldToggle(kind: HoldScreenKind) {
+    if (!isHost) return;
+    const on = studio?.holdScreens?.active === kind;
+    await persistHoldScreen({ kind: on ? null : kind });
+  }
+
+  useEffect(() => {
+    if (!isHost || shot || !shouldAutoSwitchToStage(holdView, now)) {
+      holdSwitchRef.current = false;
+      return;
+    }
+    if (holdSwitchRef.current) return;
+    holdSwitchRef.current = true;
+    void persistHoldScreen({ kind: null });
+  }, [holdView, now, isHost, shot]);
+
+  async function stopHoldMedia() {
+    const handle = holdMediaRef.current;
+    holdMediaRef.current = null;
+    const participant = room?.localParticipant;
+    if (participant) {
+      for (const pub of [...participant.trackPublications.values()]) {
+        if (!isHoldMediaName(pub.trackName) || !pub.track) continue;
+        try {
+          await participant.unpublishTrack(pub.track);
+        } catch {
+          /* already gone */
+        }
+      }
+    }
+    handle?.stop();
+  }
+
+  async function publishHoldMedia(participant: LocalParticipant, stream: MediaStream) {
+    for (const pub of [...participant.trackPublications.values()]) {
+      if (!isHoldMediaName(pub.trackName) || !pub.track) continue;
+      try {
+        await participant.unpublishTrack(pub.track);
+      } catch {
+        /* already gone */
+      }
+    }
+    const video = stream.getVideoTracks()[0];
+    const audio = stream.getAudioTracks()[0];
+    if (video) {
+      await participant.publishTrack(video, {
+        name: HOLD_MEDIA_TRACK_NAME,
+        source: Track.Source.Unknown,
+        simulcast: false,
+        degradationPreference: "maintain-framerate",
+        videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 30 },
+      });
+    }
+    if (audio) {
+      await participant.publishTrack(audio, {
+        name: HOLD_MEDIA_AUDIO_TRACK_NAME,
+        source: Track.Source.Unknown,
+        dtx: true,
+      });
     }
   }
 
@@ -1895,6 +2092,13 @@ export function Studio() {
                 })}
               </div>
             ) : null}
+            {holdView ? (
+              <HoldPreview
+                title={holdView.title}
+                countdown={holdView.kind === "starting" ? remainingMs(now, holdView.countdownTo) : null}
+                file={holdFiles[holdView.kind]}
+              />
+            ) : null}
           </section>
         </div>
 
@@ -1956,6 +2160,21 @@ export function Studio() {
                     title={label}
                   >
                     <LayoutIcon id={key} />
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {isHost ? (
+              <div className="hold-seg" role="group" aria-label={t("holdScreens")}>
+                {HOLD_SCREEN_KINDS.map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    className={studio.holdScreens?.active === kind ? "on" : undefined}
+                    aria-pressed={studio.holdScreens?.active === kind}
+                    onClick={() => void onHoldToggle(kind)}
+                  >
+                    {kind === "starting" ? t("holdStarting") : kind === "brb" ? t("holdBrb") : t("holdThanks")}
                   </button>
                 ))}
               </div>
@@ -2170,6 +2389,38 @@ export function Studio() {
               }}
             />
           ) : null}
+          {panel === "screens" && isHost ? (
+            <HoldScreenPanel
+              studio={studio}
+              files={holdFiles}
+              busy={holdFileBusy}
+              onToggle={(kind) => void onHoldToggle(kind)}
+              onSave={(patch) => void persistHoldScreen(patch)}
+              onFile={(kind, file) => {
+                if (!file) {
+                  setHoldFiles((prev) => {
+                    const next = { ...prev };
+                    delete next[kind];
+                    return next;
+                  });
+                  return;
+                }
+                const reject = validateHoldMedia(file);
+                if (reject === "size") {
+                  setError(t("errHoldMediaSize", { size: HOLD_MEDIA_MAX_LABEL }));
+                  return;
+                }
+                if (reject) {
+                  setError(t("errHoldMediaType"));
+                  return;
+                }
+                setError("");
+                setHoldFileBusy(true);
+                setHoldFiles((prev) => ({ ...prev, [kind]: file }));
+                setHoldFileBusy(false);
+              }}
+            />
+          ) : null}
           {panel === "recordings" && isHost ? <RecordingsPanel studioId={shot ? studio.id : id} /> : null}
           {panel === "polls" && isHost ? (
             <PollPanel
@@ -2248,6 +2499,20 @@ export function Studio() {
             onClick={() => togglePanel("lower-third")}
           >
             <TypeIcon />
+          </button>
+        ) : null}
+        {isHost ? (
+          <button
+            type="button"
+            className={panel === "screens" ? "on" : undefined}
+            data-testid="rail-screens"
+            title={t("panelScreens")}
+            aria-label={t("panelScreens")}
+            aria-pressed={panel === "screens"}
+            onClick={() => togglePanel("screens")}
+          >
+            <ScreensIcon />
+            {studio.holdScreens?.active && panel !== "screens" ? <span className="badge" /> : null}
           </button>
         ) : null}
         {isHost ? (
@@ -2796,6 +3061,169 @@ function DestinationsPanel({
   );
 }
 
+function HoldPreview({
+  title,
+  countdown,
+  file,
+}: {
+  title: string;
+  countdown: number | null;
+  file?: File;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  const kind = file ? holdMediaKind(file) : null;
+  useEffect(() => {
+    if (!file) {
+      setUrl(null);
+      return;
+    }
+    const next = URL.createObjectURL(file);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [file]);
+  return (
+    <div className="holdov" role="status" aria-label={title}>
+      {url && kind === "image" ? <img src={url} alt="" /> : null}
+      {url && kind === "video" ? <video src={url} autoPlay loop muted playsInline /> : null}
+      <b>{title}</b>
+      {countdown !== null ? <span className="count">{formatCountdown(countdown)}</span> : null}
+    </div>
+  );
+}
+
+function HoldScreenPanel({
+  studio,
+  files,
+  busy,
+  onToggle,
+  onSave,
+  onFile,
+}: {
+  studio: PublicStudio;
+  files: Partial<Record<HoldScreenKind, File>>;
+  busy: boolean;
+  onToggle: (kind: HoldScreenKind) => void;
+  onSave: (patch: {
+    kind: HoldScreenKind;
+    title?: string;
+    countdownTo?: number | null;
+    autoSwitch?: boolean;
+    saveOnly?: boolean;
+  }) => void;
+  onFile: (kind: HoldScreenKind, file: File | undefined) => void;
+}) {
+  const { t } = useI18n();
+  const screens = studio.holdScreens ?? defaultHoldScreens();
+  const [kind, setKind] = useState<HoldScreenKind>(screens.active ?? "starting");
+  const [title, setTitle] = useState(screens.titles[kind]);
+  const [countdown, setCountdown] = useState(screens.countdownTo ? toDatetimeLocalValue(screens.countdownTo) : "");
+  const [autoSwitch, setAutoSwitch] = useState(screens.autoSwitch);
+
+  useEffect(() => {
+    setTitle(screens.titles[kind]);
+  }, [kind, screens.titles.starting, screens.titles.brb, screens.titles.thanks]);
+
+  useEffect(() => {
+    setCountdown(screens.countdownTo ? toDatetimeLocalValue(screens.countdownTo) : "");
+    setAutoSwitch(screens.autoSwitch);
+  }, [screens.countdownTo, screens.autoSwitch]);
+
+  const file = files[kind];
+  const active = screens.active === kind;
+
+  return (
+    <form
+      className="panel-body stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const countdownTo =
+          kind === "starting" && countdown ? new Date(countdown).getTime() : kind === "starting" ? null : undefined;
+        if (kind === "starting" && countdown && Number.isNaN(countdownTo)) return;
+        onSave({
+          kind,
+          title,
+          countdownTo: kind === "starting" ? countdownTo ?? null : undefined,
+          autoSwitch: kind === "starting" ? autoSwitch : undefined,
+          saveOnly: true,
+        });
+      }}
+    >
+      <div className="hold-seg" role="group" aria-label={t("holdScreens")}>
+        {HOLD_SCREEN_KINDS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            className={kind === id ? "on" : undefined}
+            aria-pressed={kind === id}
+            onClick={() => setKind(id)}
+          >
+            {id === "starting" ? t("holdStarting") : id === "brb" ? t("holdBrb") : t("holdThanks")}
+          </button>
+        ))}
+      </div>
+      <label>
+        {t("holdTitle")}
+        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} />
+      </label>
+      <div className="hold-file">
+        <span>{t("holdBackground")}</span>
+        <p className="hint">{t("holdBackgroundHint")}</p>
+        <input
+          className="sr-only"
+          id={`hold-file-${kind}`}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,.jpg,.jpeg,.png,.webp,.gif,.mp4,.webm"
+          onChange={(e) => {
+            const picked = e.target.files?.[0];
+            e.target.value = "";
+            onFile(kind, picked);
+          }}
+        />
+        <div className="panel-actions">
+          <button className="btn ghost" type="button" disabled={busy} onClick={() => document.getElementById(`hold-file-${kind}`)?.click()}>
+            {t("holdChooseFile")}
+          </button>
+          {file ? (
+            <button className="btn quiet" type="button" onClick={() => onFile(kind, undefined)}>
+              {t("holdClearFile")}
+            </button>
+          ) : null}
+        </div>
+        <p className="hint">{file ? file.name : t("holdNoFile")}</p>
+      </div>
+      {kind === "starting" ? (
+        <>
+          <label>
+            {t("holdCountdown")}
+            <input type="datetime-local" value={countdown} onChange={(e) => setCountdown(e.target.value)} />
+          </label>
+          <p className="hint">{t("holdCountdownHint")}</p>
+          <div className="dest">
+            <div className="t">
+              <b>{t("holdAutoSwitch")}</b>
+              <small>{t("holdAutoSwitchLead")}</small>
+            </div>
+            <button
+              type="button"
+              className={`sw${autoSwitch ? " on" : ""}`}
+              aria-pressed={autoSwitch}
+              onClick={() => setAutoSwitch((v) => !v)}
+            />
+          </div>
+        </>
+      ) : null}
+      <div className="panel-actions">
+        <button className="btn primary" type="submit">
+          {t("save")}
+        </button>
+        <button className="btn ghost" type="button" onClick={() => onToggle(kind)}>
+          {active ? t("holdOff") : t("holdOn")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function LowerThirdPanel({
   studio,
   onSave,
@@ -3254,6 +3682,7 @@ function panelLabel(panel: PanelId, t: Translate): string {
   if (panel === "settings") return t("panelSettings");
   if (panel === "recordings") return t("panelRecordings");
   if (panel === "polls") return t("panelPolls");
+  if (panel === "screens") return t("panelScreens");
   return t("panelChat");
 }
 
@@ -3351,6 +3780,16 @@ function TypeIcon() {
       <path d="M12 4v16" />
       <path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2" />
       <path d="M9 20h6" />
+    </svg>
+  );
+}
+
+function ScreensIcon() {
+  return (
+    <svg className="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="12" rx="2" />
+      <path d="M8 21h8" />
+      <path d="M12 17v4" />
     </svg>
   );
 }

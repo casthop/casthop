@@ -181,6 +181,22 @@ export async function setBanner(id: string, patch: { title?: string; bannerTitle
   });
 }
 
+export async function setHoldScreen(
+  id: string,
+  patch: {
+    kind?: "starting" | "brb" | "thanks" | null;
+    title?: string;
+    countdownTo?: number | null;
+    autoSwitch?: boolean;
+    saveOnly?: boolean;
+  },
+) {
+  return api<PublicStudio>(`/api/studios/${seg(id)}/hold-screen`, {
+    method: "POST",
+    body: JSON.stringify(patch),
+  });
+}
+
 export async function setLive(id: string, live: boolean) {
   return api<PublicStudio>(`/api/studios/${seg(id)}/live`, {
     method: "POST",

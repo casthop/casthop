@@ -1,4 +1,4 @@
-export type ComposeTileRole = "main" | "cam";
+export type ComposeTileRole = "main" | "cam" | "hold";
 
 /** Screen share and file playback sit in the large pane; cameras keep insertion order. */
 export function orderedComposeIds(
@@ -8,7 +8,9 @@ export function orderedComposeIds(
   const mains: string[] = [];
   const cams: string[] = [];
   for (const id of ids) {
-    if (roleOf(id) === "main") mains.push(id);
+    const role = roleOf(id);
+    if (role === "hold") continue;
+    if (role === "main") mains.push(id);
     else cams.push(id);
   }
   return mains.concat(cams);

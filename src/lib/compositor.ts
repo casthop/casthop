@@ -2,6 +2,8 @@ import { layoutRects, loadWasm, type LayoutMode, type Rect, WasmCompositor } fro
 import { jsComposeNearest, jsLayout } from "./js-pipeline";
 import { type ComposeBackend } from "./compose-backend";
 import { get2d, makeDrawCanvas, sizeCanvas, OUT_H, OUT_W, VERT_H, VERT_W, type DrawCanvas, type DrawContext } from "./draw-canvas";
+import { formatCountdown, remainingMs } from "../../worker/hold-screen";
+import type { HoldScreenKind } from "../../worker/types";
 
 export type { ComposeBackend } from "./compose-backend";
 export { pickComposeBackend, pickComposeBackendFrom, pickComposeThread, pickComposeThreadFrom } from "./compose-backend";
@@ -18,6 +20,14 @@ export type ComposePoll = {
   question: string;
   options: { label: string; votes: number }[];
   total: number;
+};
+
+export type ComposeHold = {
+  kind: HoldScreenKind;
+  title: string;
+  countdownTo: number | null;
+  video?: ComposeSource | null;
+  now?: number;
 };
 
 let bannerTitle = "";
@@ -74,6 +84,7 @@ export async function composeFrame(opts: {
   pin?: ComposePin | null;
   caption?: ComposeCaption | null;
   poll?: ComposePoll | null;
+  hold?: ComposeHold | null;
   canvas: DrawCanvas;
   width?: number;
   height?: number;
@@ -84,6 +95,11 @@ export async function composeFrame(opts: {
   const height = opts.height ?? (mode === "portrait" ? VERT_H : OUT_H);
   const portrait = mode === "portrait";
   sizeCanvas(canvas, width, height);
+  if (opts.hold) {
+    const ctx = get2d(canvas);
+    if (ctx) drawHoldScreen2d(ctx, opts.hold, width, height);
+    return { backend: "canvas2d", ms: performance.now() - t0 };
+  }
   bannerTitle = title;
   bannerSubtitle = subtitle;
   pinned = opts.pin ?? null;
@@ -177,6 +193,49 @@ export async function composeFrame(opts: {
     if (captioned) drawCaption2d(ctx, captioned, width, height, portrait, pinned !== null);
   }
   return { backend: "wasm-cpu", ms: performance.now() - t0 };
+}
+
+function fitLine(ctx: DrawContext, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let cut = text;
+  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) cut = cut.slice(0, -1);
+  return `${cut}…`;
+}
+
+function drawCover(ctx: DrawContext, video: ComposeSource, width: number, height: number): void {
+  const { w, h } = sourceSize(video);
+  if (!w || !h) return;
+  const scale = Math.max(width / w, height / h);
+  const dw = w * scale;
+  const dh = h * scale;
+  ctx.drawImage(video, (width - dw) / 2, (height - dh) / 2, dw, dh);
+}
+
+export function drawHoldScreen2d(ctx: DrawContext, hold: ComposeHold, width: number, height: number): void {
+  ctx.fillStyle = "#0b0b0d";
+  ctx.fillRect(0, 0, width, height);
+  const video = hold.video;
+  if (video && sourceSize(video).w) {
+    drawCover(ctx, video, width, height);
+    ctx.fillStyle = "rgba(10, 10, 10, 0.42)";
+    ctx.fillRect(0, 0, width, height);
+  }
+  const short = Math.min(width, height);
+  const titlePx = Math.round(short * 0.056);
+  const countPx = Math.round(short * 0.1);
+  const left = remainingMs(hold.now ?? Date.now(), hold.countdownTo);
+  const showCount = hold.kind === "starting" && left !== null;
+  ctx.fillStyle = "#f3f4f6";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `600 ${titlePx}px 'Public Sans', sans-serif`;
+  const titleY = showCount ? height / 2 - countPx * 0.55 : height / 2;
+  ctx.fillText(fitLine(ctx, hold.title, width * 0.86), width / 2, titleY);
+  if (hold.kind === "starting" && left !== null) {
+    ctx.font = `600 ${countPx}px 'Public Sans', sans-serif`;
+    ctx.fillText(formatCountdown(left), width / 2, height / 2 + countPx * 0.55);
+  }
+  ctx.textAlign = "start";
 }
 
 async function drawCanvas2d(

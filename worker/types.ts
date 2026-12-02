@@ -115,6 +115,18 @@ export type CaptionCue = { from: string; name: string; text: string; start: numb
 /** Latest line, for the program overlay. */
 export type CaptionLine = { name: string; text: string; at: number };
 
+/** Full-frame program screens. Switching one never takes the studio off air. */
+export type HoldScreenKind = "starting" | "brb" | "thanks";
+
+export type HoldScreens = {
+  active: HoldScreenKind | null;
+  titles: { starting: string; brb: string; thanks: string };
+  countdownTo: number | null;
+  autoSwitch: boolean;
+  /** True when Starting soon was armed with a future deadline; auto-switch may fire. */
+  countdownArmed: boolean;
+};
+
 export type CaptionFile = { filename: string; cues: number };
 
 export type DestChatState = {
@@ -214,6 +226,8 @@ export type StudioState = {
   captionCues?: number;
   /** Internal YouTube poll cursor. Not public. */
   destChat?: { youtube?: DestChatState };
+  /** Starting soon / BRB / thanks. Omitted on older stored rows. */
+  holdScreens?: HoldScreens;
   createdAt: number;
 };
 
@@ -392,6 +406,7 @@ export type PublicStudio = Omit<
   talkback: Talkback | null;
   micChangeRequests: MicChangeRequest[];
   poll: PublicPoll | null;
+  holdScreens: HoldScreens;
 };
 
 export const MAX_ON_STAGE = 6;

@@ -47,7 +47,7 @@
     "@e2e-dev/web": "^0.17.0",
     "@rolldown/plugin-babel": "^0.3.1",
     "@types/node": "^26.6.10",
-    "@types/react": "^19.1.13",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^6.3.0",
     "babel-plugin-react-compiler": "^1.0.0",

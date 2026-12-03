@@ -167,6 +167,13 @@ export async function setLayout(id: string, layout: LayoutId) {
   });
 }
 
+export async function setScreenShareAudio(id: string, patch: { volume?: number; muted?: boolean }) {
+  return api<PublicStudio>(`/api/studios/${seg(id)}/screen-share-audio`, {
+    method: "POST",
+    body: JSON.stringify(patch),
+  });
+}
+
 export async function setDestinations(id: string, destinations: PublicDestination[]) {
   return api<PublicStudio>(`/api/studios/${seg(id)}/destinations`, {
     method: "POST",

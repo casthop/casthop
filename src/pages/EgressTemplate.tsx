@@ -15,15 +15,20 @@ import { CaptionTracker } from "../lib/caption-overlay";
 import { egressLayoutMode, isPortraitLayout, shouldWriteLiveBuffer } from "../lib/egress-layout";
 import { composePinFrom } from "../../worker/chat-alert";
 import { HEARTBEAT_BEAT_MS } from "../../worker/egress";
+import { applyScreenShareMix } from "../lib/screen-share-audio";
+import { screenShareAudioOf } from "../../worker/screen-share-audio";
 import type { LayoutMode } from "../lib/wasm";
 
 /**
  * Headless compositor. LiveKit Egress Chrome loads this URL and waits for
  * console.log("START_RECORDING") before capturing the tab to RTMP + file.
  *
- * Audio tracks are attached unmuted so tab capture includes program sound.
- * Video is composed on a Worker + OffscreenCanvas when the browser allows it.
- * A hold screen drops camera/mic from this tab mix without unpublishing the room.
+ * Audio tracks are attached unmuted so tab capture includes program sound,
+ * including ScreenShareAudio (tab/system audio, published with voice processing off).
+ * Host volume/mute for ScreenShareAudio is applied here so the mix is not trusted
+ * to the sharer's browser. Video is composed on a Worker + OffscreenCanvas when
+ * the browser allows it. A hold screen drops camera/mic from this tab mix without
+ * unpublishing the room.
  */
 export function EgressTemplate() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -51,15 +56,31 @@ export function EgressTemplate() {
     let liveBuffer: { stop: () => void; addAudio: (el: HTMLMediaElement) => void } | null = null;
     let cancelled = false;
     let holdActive = false;
+    let shareMix = screenShareAudioOf(null);
 
     const trackId = (track: Track) => track.sid ?? track.mediaStreamTrack.id;
 
+    const applyShareMixToAttached = () => {
+      for (const participant of [room.localParticipant, ...room.remoteParticipants.values()]) {
+        for (const pub of participant.trackPublications.values()) {
+          if (pub.kind !== Track.Kind.Audio) continue;
+          const track = pub.track;
+          if (!track) continue;
+          for (const el of track.attachedElements) applyScreenShareMix(el, pub.source, shareMix);
+        }
+      }
+    };
+
     const attachAudio = (track: Track) => {
-      if (track.attachedElements.length) return;
+      if (track.attachedElements.length) {
+        applyScreenShareMix(track.attachedElements[0], track.source, shareMix);
+        return;
+      }
       const el = track.attach() as HTMLMediaElement;
       el.autoplay = true;
       el.muted = false;
       (el as HTMLAudioElement).volume = 1;
+      applyScreenShareMix(el, track.source, shareMix);
       el.style.position = "absolute";
       el.style.width = "0";
       el.style.height = "0";
@@ -183,6 +204,8 @@ export function EgressTemplate() {
           : null,
         hold ? { kind: hold.kind, title: hold.title, countdownTo: hold.countdownTo } : null,
       );
+      shareMix = screenShareAudioOf(s.screenShareAudio);
+      applyShareMixToAttached();
       if (nextHold !== holdActive) {
         holdActive = nextHold;
         syncAll();

@@ -127,6 +127,9 @@ export type HoldScreens = {
   countdownArmed: boolean;
 };
 
+/** Mix level for a published ScreenShareAudio track. Not a voice. */
+export type ScreenShareAudio = { volume: number; muted: boolean };
+
 export type CaptionFile = { filename: string; cues: number };
 
 export type DestChatState = {
@@ -228,6 +231,8 @@ export type StudioState = {
   destChat?: { youtube?: DestChatState };
   /** Starting soon / BRB / thanks. Omitted on older stored rows. */
   holdScreens?: HoldScreens;
+  /** Host fader for shared tab/system audio. Omitted on older stored rows. */
+  screenShareAudio?: ScreenShareAudio;
   createdAt: number;
 };
 
@@ -407,6 +412,7 @@ export type PublicStudio = Omit<
   micChangeRequests: MicChangeRequest[];
   poll: PublicPoll | null;
   holdScreens: HoldScreens;
+  screenShareAudio: ScreenShareAudio;
 };
 
 export const MAX_ON_STAGE = 6;

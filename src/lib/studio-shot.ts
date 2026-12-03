@@ -90,6 +90,7 @@ export function shotStudio(shot: ShotState): StudioView {
       autoSwitch: false,
       countdownArmed: false,
     },
+    screenShareAudio: { volume: 1, muted: false },
   };
   return { ...studio, viewerRole: "owner" };
 }

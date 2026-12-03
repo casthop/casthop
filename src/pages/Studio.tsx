@@ -3,13 +3,14 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   ConnectionState,
   LocalParticipant,
+  LocalTrackPublication,
   RemoteParticipant,
   Room,
   RoomEvent,
   Track,
   VideoPresets,
 } from "livekit-client";
-import { Film, Link, Mic, MicOff, MonitorUp, Pause, Play, Square, Video, VideoOff, X } from "lucide-react";
+import { Film, Link, Mic, MicOff, MonitorUp, Pause, Play, Square, Video, VideoOff, Volume2, VolumeX, X } from "lucide-react";
 import { MicAlerts, TileAudioStatus } from "../components/AudioMonitor";
 import { MediaTile, TalkbackHoldButton, VideoTile } from "../components/VideoTile";
 import { LanguageSwitcher, useI18n, type MessageKey } from "../i18n";
@@ -34,6 +35,7 @@ import {
   sendChat,
   setDestinations,
   setLayout,
+  setScreenShareAudio,
   setBanner,
   setHoldScreen,
   setCaptions,
@@ -88,6 +90,15 @@ import {
   isHoldMediaName,
 } from "../../worker/hold-screen";
 import { loadSession, saveSession } from "../lib/session";
+import {
+  SCREEN_SHARE_AUDIO_PUBLISH,
+  SCREEN_SHARE_CAPTURE,
+  applyScreenShareMix,
+  markProgramAudio,
+  tapScreenShareGain,
+  type ScreenShareGainHandle,
+} from "../lib/screen-share-audio";
+import { screenShareAudioOf } from "../../worker/screen-share-audio";
 import { canConnectToStudio } from "../lib/studio-entry";
 import { SHOT_LIVE_MS, shotFromUrl, shotStudio } from "../lib/studio-shot";
 import { IsoRecorder } from "../lib/iso-recorder";
@@ -113,6 +124,7 @@ import {
   type ParticipantInfo,
   type HoldScreenKind,
   type PublicDestination,
+  type ScreenShareAudio,
 } from "../../worker/types";
 import { outputPhase } from "../../worker/egress";
 
@@ -335,6 +347,11 @@ export function Studio() {
   const mediaClipRef = useRef<MediaClipHandle | null>(null);
   const mediaFileRef = useRef<HTMLInputElement>(null);
   const [mediaClip, setMediaClip] = useState<{ name: string; playing: boolean } | null>(null);
+  const screenGainRef = useRef<ScreenShareGainHandle | null>(null);
+  const mixRef = useRef({ volume: 1, muted: false });
+  const mixTimerRef = useRef(0);
+  const [shareAudioHint, setShareAudioHint] = useState(false);
+  const [mixDraft, setMixDraft] = useState<ScreenShareAudio | null>(null);
   const holdMediaRef = useRef<HoldMediaHandle | null>(null);
   const holdSwitchRef = useRef(false);
   const [holdFiles, setHoldFiles] = useState<Partial<Record<HoldScreenKind, File>>>({});
@@ -875,10 +892,14 @@ export function Studio() {
           if (isTalkbackName(pub.trackName) || isHoldMediaName(pub.trackName)) continue;
           if (!pub.isSubscribed) pub.setSubscribed(true);
           const track = pub.audioTrack;
-          if (!track || track.attachedElements.length) continue;
+          if (!track) continue;
+          if (track.attachedElements.length) {
+            for (const attached of track.attachedElements) applyScreenShareMix(attached, pub.source, mixRef.current);
+            continue;
+          }
           const el = track.attach() as HTMLMediaElement;
           el.autoplay = true;
-          (el as HTMLAudioElement).volume = 1;
+          applyScreenShareMix(el, pub.source, mixRef.current);
           el.style.position = "absolute";
           el.style.width = "0";
           el.style.height = "0";
@@ -963,6 +984,38 @@ export function Studio() {
   }, [studio, peers]);
 
   const waiting = (studio?.participants ?? []).filter((p) => !p.onStage);
+  const mix = screenShareAudioOf(studio?.screenShareAudio);
+  const shownMix = mixDraft ?? mix;
+  mixRef.current = shownMix;
+  const screenAudioLive = Boolean(
+    !mediaClip && peers.some((p) => p.getTrackPublication(Track.Source.ScreenShareAudio)?.track),
+  );
+
+  function closeScreenGain() {
+    screenGainRef.current?.close();
+    screenGainRef.current = null;
+  }
+
+  async function wrapLocalScreenShareAudio(participant: LocalParticipant) {
+    if (mediaClipRef.current) return;
+    const pub = participant.getTrackPublication(Track.Source.ScreenShareAudio);
+    const local = pub?.audioTrack;
+    const raw = local?.mediaStreamTrack;
+    if (!local || !raw || raw.readyState !== "live") return;
+    const current = screenGainRef.current;
+    if (current && (current.rawId === raw.id || current.outId === raw.id)) return;
+    closeScreenGain();
+    try {
+      markProgramAudio(raw);
+      // Published track stays at unity. Host mix is applied in the compositor
+      // and studio playback so mute is not trusted to this client.
+      const tapped = tapScreenShareGain(raw, 1);
+      screenGainRef.current = tapped.handle;
+      await local.replaceTrack(tapped.track, { userProvidedTrack: true });
+    } catch {
+      closeScreenGain();
+    }
+  }
 
   function studioOpen(lk: Room): boolean {
     return studioLiveRef.current && lk.state !== ConnectionState.Disconnected;
@@ -1179,11 +1232,37 @@ export function Studio() {
   async function shareScreen() {
     try {
       await stopMediaClip();
-      await room?.localParticipant.setScreenShareEnabled(true);
+      const participant = room?.localParticipant;
+      if (!participant) return;
+      await participant.setScreenShareEnabled(true, SCREEN_SHARE_CAPTURE, SCREEN_SHARE_AUDIO_PUBLISH);
+      await wrapLocalScreenShareAudio(participant);
+      const hasAudio = Boolean(participant.getTrackPublication(Track.Source.ScreenShareAudio)?.track);
+      const hasVideo = Boolean(participant.getTrackPublication(Track.Source.ScreenShare)?.track);
+      setShareAudioHint(hasVideo && !hasAudio);
       if (isHostRef.current) await setLayout(id, "screen");
     } catch (err) {
       setError(err instanceof Error ? err.message : t("errScreen"));
     }
+  }
+
+  async function persistScreenMix(next: ScreenShareAudio) {
+    if (!isHost) return;
+    setStudio((prev) => (prev ? { ...prev, screenShareAudio: next } : prev));
+    if (shot) return;
+    try {
+      const saved = await setScreenShareAudio(id, next);
+      setStudio((prev) => mergeStudio(prev, saved, prev?.viewerRole ?? "guest"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("errScreenAudio"));
+    }
+  }
+
+  function queueScreenMix(next: ScreenShareAudio) {
+    setMixDraft(next);
+    window.clearTimeout(mixTimerRef.current);
+    mixTimerRef.current = window.setTimeout(() => {
+      void persistScreenMix(next);
+    }, 150);
   }
 
   async function onPickMedia(ev: ChangeEvent<HTMLInputElement>) {
@@ -1271,6 +1350,49 @@ export function Studio() {
       setError(err instanceof Error ? err.message : t("errMedia"));
     });
   }, [room, shot, t]);
+
+  useEffect(() => {
+    if (!room) return;
+    const onPub = (pub: LocalTrackPublication) => {
+      if (pub.source !== Track.Source.ScreenShareAudio) return;
+      if (mediaClipRef.current) return;
+      void wrapLocalScreenShareAudio(room.localParticipant);
+    };
+    const onUnpub = (pub: LocalTrackPublication) => {
+      if (pub.source === Track.Source.ScreenShareAudio) closeScreenGain();
+      if (pub.source === Track.Source.ScreenShare) setShareAudioHint(false);
+    };
+    room.on(RoomEvent.LocalTrackPublished, onPub);
+    room.on(RoomEvent.LocalTrackUnpublished, onUnpub);
+    return () => {
+      room.off(RoomEvent.LocalTrackPublished, onPub);
+      room.off(RoomEvent.LocalTrackUnpublished, onUnpub);
+    };
+  }, [room]);
+
+  useEffect(() => {
+    if (!room) return;
+    for (const participant of room.remoteParticipants.values()) {
+      for (const pub of participant.trackPublications.values()) {
+        if (pub.kind !== Track.Kind.Audio) continue;
+        const track = pub.audioTrack;
+        if (!track) continue;
+        for (const el of track.attachedElements) applyScreenShareMix(el, pub.source, shownMix);
+      }
+    }
+  }, [room, shownMix.volume, shownMix.muted, peers]);
+
+  useEffect(() => {
+    if (!mixDraft) return;
+    if (mixDraft.volume === mix.volume && mixDraft.muted === mix.muted) setMixDraft(null);
+  }, [mix, mixDraft]);
+
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(mixTimerRef.current);
+      closeScreenGain();
+    };
+  }, []);
 
   async function onLayout(layout: LayoutId) {
     if (!isHost) return;
@@ -2184,6 +2306,11 @@ export function Studio() {
                 {isoActive ? ` · ${t("isoGuestNote")}` : ""}
               </p>
             )}
+            {shareAudioHint ? (
+              <p className="guest-note" role="status">
+                {t("shareAudioHint")}
+              </p>
+            ) : null}
           </div>
           <div className="dock">
             <button className={`ctl icon${micOn ? "" : " off"}`} type="button" onClick={() => void toggleMic()} title={t("mic")} aria-label={t("mic")} aria-pressed={micOn}>
@@ -2196,6 +2323,36 @@ export function Studio() {
               <MonitorUp className="i" size={16} strokeWidth={1.6} />
               <span>{t("share")}</span>
             </button>
+            {isHost && screenAudioLive ? (
+              <div className="share-audio" role="group" aria-label={t("shareAudio")}>
+                <button
+                  className={`ctl icon${shownMix.muted ? " off" : ""}`}
+                  type="button"
+                  title={shownMix.muted ? t("shareAudioUnmute") : t("shareAudioMute")}
+                  aria-label={shownMix.muted ? t("shareAudioUnmute") : t("shareAudioMute")}
+                  aria-pressed={shownMix.muted}
+                  onClick={() => {
+                    window.clearTimeout(mixTimerRef.current);
+                    const next = { volume: shownMix.volume, muted: !shownMix.muted };
+                    setMixDraft(next);
+                    void persistScreenMix(next);
+                  }}
+                >
+                  {shownMix.muted ? <VolumeX className="i" size={16} strokeWidth={1.6} /> : <Volume2 className="i" size={16} strokeWidth={1.6} />}
+                </button>
+                <input
+                  className="share-audio-fader"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={Math.round(shownMix.volume * 100)}
+                  disabled={shownMix.muted}
+                  aria-label={t("shareAudioVolume")}
+                  onChange={(e) => queueScreenMix({ volume: Number(e.target.value) / 100, muted: shownMix.muted })}
+                />
+              </div>
+            ) : null}
             {isHost ? (
               <>
                 <input

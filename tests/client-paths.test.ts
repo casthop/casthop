@@ -16,6 +16,7 @@ import {
   setReplayVisibility,
   setTalkback,
   setMicChange,
+  setScreenShareAudio,
   revokeApiToken,
 } from "../src/lib/api.ts";
 import { completeIsoTrack, uploadIsoChunk } from "../src/lib/iso-recorder.ts";
@@ -70,6 +71,7 @@ test("a crafted studio id stays inside its own /api/studios path", async () => {
       await assert.rejects(async () => listGuestInvites(id), /invalid path segment/);
       await assert.rejects(async () => setTalkback(id, "g-1", true), /invalid path segment/);
       await assert.rejects(async () => setMicChange(id, { identity: "g-1", on: true }), /invalid path segment/);
+      await assert.rejects(async () => setScreenShareAudio(id, { volume: 0.5 }), /invalid path segment/);
       continue;
     }
     await getStudio(id);
@@ -80,9 +82,10 @@ test("a crafted studio id stays inside its own /api/studios path", async () => {
     await setOpenGuestLink(id, true);
     await setTalkback(id, "g-1", true);
     await setMicChange(id, { identity: "g-1", on: true });
+    await setScreenShareAudio(id, { volume: 0.5 });
   }
   for (const path of seen) {
-    assertOwnPath(path, /^\/api\/studios\/[^/]+(\/(egress-beat|token|guest-invites|talkback|mic-change))?$/);
+    assertOwnPath(path, /^\/api\/studios\/[^/]+(\/(egress-beat|token|guest-invites|talkback|mic-change|screen-share-audio))?$/);
   }
 });
 
@@ -145,6 +148,7 @@ test("dot ids are refused before any request", async () => {
     (id) => mintToken(id, { name: "Guest", role: "guest" }),
     (id) => setTalkback(id, "g-1", true),
     (id) => setMicChange(id, { identity: "g-1", on: true }),
+    (id) => setScreenShareAudio(id, { volume: 0.5 }),
     (id) => listGuestInvites(id),
     (id) => createGuestInvite(id),
     (id) => setOpenGuestLink(id, true),
@@ -177,6 +181,7 @@ test("api wrappers reject instead of throwing synchronously on dot ids", async (
     (id) => mintToken(id, { name: "Guest", role: "guest" }),
     (id) => setTalkback(id, "g-1", true),
     (id) => setMicChange(id, { identity: "g-1", on: true }),
+    (id) => setScreenShareAudio(id, { volume: 0.5 }),
     (id) => listGuestInvites(id),
     (id) => createGuestInvite(id),
     (id) => setOpenGuestLink(id, true),

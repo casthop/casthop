@@ -36,6 +36,13 @@ describe("studio shell", { session: "host" }, () => {
     await expect(screen.getByRole("heading", "Settings")).not.toBeVisible();
   });
 
+  test("share sound controls stay hidden until a share with audio", async ({ app, screen, studio }) => {
+    await app.open(`/studio/${studio.id}`);
+    await expect(screen.getByRole("button", "Share")).toBeVisible();
+    await expect(screen.getByLabel("Share sound")).not.toBeVisible();
+    await expect(screen.getByText("No sound. Share a Chrome tab and tick Share tab audio.")).not.toBeVisible();
+  });
+
   test("Go live opens a destination dialog and close dismisses it", async ({ app, screen, studio }) => {
     await app.open(`/studio/${studio.id}`);
     await screen.getByRole("button", "Go live").click();

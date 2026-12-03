@@ -93,11 +93,12 @@ import { loadSession, saveSession } from "../lib/session";
 import {
   SCREEN_SHARE_AUDIO_PUBLISH,
   SCREEN_SHARE_CAPTURE,
+  applyScreenShareMix,
   markProgramAudio,
   tapScreenShareGain,
   type ScreenShareGainHandle,
 } from "../lib/screen-share-audio";
-import { screenShareAudioOf, screenShareGain } from "../../worker/screen-share-audio";
+import { screenShareAudioOf } from "../../worker/screen-share-audio";
 import { canConnectToStudio } from "../lib/studio-entry";
 import { SHOT_LIVE_MS, shotFromUrl, shotStudio } from "../lib/studio-shot";
 import { IsoRecorder } from "../lib/iso-recorder";
@@ -891,10 +892,14 @@ export function Studio() {
           if (isTalkbackName(pub.trackName) || isHoldMediaName(pub.trackName)) continue;
           if (!pub.isSubscribed) pub.setSubscribed(true);
           const track = pub.audioTrack;
-          if (!track || track.attachedElements.length) continue;
+          if (!track) continue;
+          if (track.attachedElements.length) {
+            for (const attached of track.attachedElements) applyScreenShareMix(attached, pub.source, mixRef.current);
+            continue;
+          }
           const el = track.attach() as HTMLMediaElement;
           el.autoplay = true;
-          (el as HTMLAudioElement).volume = 1;
+          applyScreenShareMix(el, pub.source, mixRef.current);
           el.style.position = "absolute";
           el.style.width = "0";
           el.style.height = "0";
@@ -998,14 +1003,13 @@ export function Studio() {
     const raw = local?.mediaStreamTrack;
     if (!local || !raw || raw.readyState !== "live") return;
     const current = screenGainRef.current;
-    if (current && (current.rawId === raw.id || current.outId === raw.id)) {
-      current.setGain(mixRef.current.volume, mixRef.current.muted);
-      return;
-    }
+    if (current && (current.rawId === raw.id || current.outId === raw.id)) return;
     closeScreenGain();
     try {
       markProgramAudio(raw);
-      const tapped = tapScreenShareGain(raw, screenShareGain(mixRef.current.volume, mixRef.current.muted));
+      // Published track stays at unity. Host mix is applied in the compositor
+      // and studio playback so mute is not trusted to this client.
+      const tapped = tapScreenShareGain(raw, 1);
       screenGainRef.current = tapped.handle;
       await local.replaceTrack(tapped.track, { userProvidedTrack: true });
     } catch {
@@ -1255,7 +1259,6 @@ export function Studio() {
 
   function queueScreenMix(next: ScreenShareAudio) {
     setMixDraft(next);
-    screenGainRef.current?.setGain(next.volume, next.muted);
     window.clearTimeout(mixTimerRef.current);
     mixTimerRef.current = window.setTimeout(() => {
       void persistScreenMix(next);
@@ -1368,8 +1371,16 @@ export function Studio() {
   }, [room]);
 
   useEffect(() => {
-    screenGainRef.current?.setGain(shownMix.volume, shownMix.muted);
-  }, [shownMix.volume, shownMix.muted]);
+    if (!room) return;
+    for (const participant of room.remoteParticipants.values()) {
+      for (const pub of participant.trackPublications.values()) {
+        if (pub.kind !== Track.Kind.Audio) continue;
+        const track = pub.audioTrack;
+        if (!track) continue;
+        for (const el of track.attachedElements) applyScreenShareMix(el, pub.source, shownMix);
+      }
+    }
+  }, [room, shownMix.volume, shownMix.muted, peers]);
 
   useEffect(() => {
     if (!mixDraft) return;
@@ -2324,7 +2335,6 @@ export function Studio() {
                     window.clearTimeout(mixTimerRef.current);
                     const next = { volume: shownMix.volume, muted: !shownMix.muted };
                     setMixDraft(next);
-                    screenGainRef.current?.setGain(next.volume, next.muted);
                     void persistScreenMix(next);
                   }}
                 >

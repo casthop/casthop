@@ -11,6 +11,7 @@ import {
   screenShareAudioOf,
   screenShareGain,
 } from "../worker/screen-share-audio.ts";
+import { applyScreenShareMix } from "../src/lib/screen-share-audio.ts";
 import { shouldAttachProgramAudio } from "../worker/hold-screen.ts";
 import { isProgramAudioTrack } from "../src/lib/talkback.ts";
 import type { Env, PublicStudio, StudioState } from "../worker/types.ts";
@@ -88,16 +89,33 @@ test("studio asks the browser for unprocessed tab/system audio", () => {
   assert.match(lib, /contentHint = "music"/);
   assert.match(studio, /tapScreenShareGain/);
   assert.match(studio, /replaceTrack\(tapped\.track, \{ userProvidedTrack: true \}\)/);
+  assert.match(studio, /tapScreenShareGain\(raw, 1\)/);
+  assert.match(studio, /applyScreenShareMix/);
   assert.match(studio, /shareAudioHint/);
   assert.match(studio, /share-audio-fader/);
   assert.doesNotMatch(studio, /setScreenShareEnabled\(true\);/);
+});
+
+test("applyScreenShareMix gains only ScreenShareAudio", () => {
+  const el = { volume: 1, muted: false } as HTMLAudioElement;
+  applyScreenShareMix(el, "microphone", { volume: 0.2, muted: true });
+  assert.equal(el.volume, 1);
+  assert.equal(el.muted, false);
+  applyScreenShareMix(el, "screen_share_audio", { volume: 0.2, muted: true });
+  assert.equal(el.volume, 0);
+  assert.equal(el.muted, true);
+  applyScreenShareMix(el, "screen_share_audio", { volume: 0.4, muted: false });
+  assert.equal(el.volume, 0.4);
+  assert.equal(el.muted, false);
 });
 
 test("egress template still attaches program audio, including screen share", () => {
   const src = readFileSync(join(root, "src/pages/EgressTemplate.tsx"), "utf8");
   assert.match(src, /ScreenShareAudio/);
   assert.match(src, /shouldAttachProgramAudio/);
-  assert.match(src, /el\.muted = false/);
+  assert.match(src, /applyScreenShareMix/);
+  assert.match(src, /screenShareAudioOf\(s\.screenShareAudio\)/);
+  assert.match(src, /applyShareMixToAttached/);
   assert.match(src, /liveBuffer\?\.addAudio\(el\)/);
 });
 

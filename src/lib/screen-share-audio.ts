@@ -1,4 +1,6 @@
+import { Track } from "livekit-client";
 import { screenShareGain } from "../../worker/screen-share-audio";
+import type { ScreenShareAudio } from "../../worker/types";
 
 export { screenShareAudioOf, screenShareGain, DEFAULT_SCREEN_SHARE_AUDIO } from "../../worker/screen-share-audio";
 
@@ -38,7 +40,7 @@ export type ScreenShareGainHandle = {
   close: () => void;
 };
 
-/** Gain on the captured track so mute/volume do not stop the share. */
+/** Sharer-side tap. Mix is also applied in the compositor so mute is not trusted to this client. */
 export function tapScreenShareGain(
   raw: MediaStreamTrack,
   initialGain: number,
@@ -81,4 +83,20 @@ export function tapScreenShareGain(
       },
     },
   };
+}
+
+/** Program/studio playback. ScreenShareAudio uses the host mix; other audio stays at unity. */
+export function applyScreenShareMix(
+  el: HTMLMediaElement,
+  source: Track.Source | string,
+  mix: ScreenShareAudio,
+): void {
+  const audio = el as HTMLAudioElement;
+  if (source === Track.Source.ScreenShareAudio) {
+    audio.volume = screenShareGain(mix.volume, mix.muted);
+    audio.muted = mix.muted;
+    return;
+  }
+  audio.volume = 1;
+  audio.muted = false;
 }

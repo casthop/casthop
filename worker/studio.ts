@@ -25,6 +25,7 @@ import {
   startNewPoll,
   writePollCsv,
 } from "./polls";
+import { parseScreenShareAudio, screenShareAudioOf } from "./screen-share-audio";
 import { defaultDestinations, destAspectOf, MAX_ON_STAGE, type CaptionCue, type ChatMessage, type Env, type IsoTrack, type LayoutId, type StudioState } from "./types";
 import {
   defaultHoldScreens,
@@ -296,6 +297,7 @@ export class StudioDurableObject {
         pollVotes: {},
         captions: defaultCaptions(),
         holdScreens: defaultHoldScreens(),
+        screenShareAudio: screenShareAudioOf(null),
         createdAt: now,
       };
       await this.putState(state);
@@ -458,6 +460,15 @@ export class StudioDurableObject {
         return json({ error: `Stage is full (${MAX_ON_STAGE})` }, 409);
       }
       person.onStage = on;
+      await this.putState(state);
+      return json(publicState(state, { includeUrls: true }));
+    }
+
+    if (action === "screen-share-audio") {
+      if (!isHost) return json({ error: "host key required" }, 403);
+      const next = parseScreenShareAudio(body, screenShareAudioOf(state.screenShareAudio));
+      if (!next) return json({ error: "invalid screen share audio" }, 400);
+      state.screenShareAudio = next;
       await this.putState(state);
       return json(publicState(state, { includeUrls: true }));
     }

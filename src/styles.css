@@ -1151,6 +1151,20 @@ a {
   background: var(--mu2);
 }
 
+.studio .share-audio {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio .share-audio-fader {
+  width: 88px;
+  height: 4px;
+  margin: 0;
+  accent-color: #fff;
+  background: transparent;
+}
+
 .studio .right {
   display: flex;
   justify-content: flex-end;

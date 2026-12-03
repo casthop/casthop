@@ -554,6 +554,8 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
         assert.equal(s.talkback, null);
         assert.deepEqual(s.micChangeRequests, []);
         assert.equal(s.holdScreens.active, null);
+        assert.equal(s.screenShareAudio.volume, 1);
+        assert.equal(s.screenShareAudio.muted, false);
       },
     },
     {
@@ -621,6 +623,18 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
       path: `/api/studios/${id}/layout`,
       init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ layout: "solo" }) },
       expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+    },
+    {
+      name: "POST screen-share-audio",
+      path: `/api/studios/${id}/screen-share-audio`,
+      init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ volume: 0.5, muted: true }) },
+      expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+      check: (who, body) => {
+        if (who !== "owner" && who !== "cohost") return;
+        const s = body as PublicStudio;
+        assert.equal(s.screenShareAudio.volume, 0.5);
+        assert.equal(s.screenShareAudio.muted, true);
+      },
     },
     {
       name: "POST destinations",

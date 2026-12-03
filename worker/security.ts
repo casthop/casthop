@@ -1,6 +1,7 @@
 import { defaultCaptions } from "./captions";
 import { livePhaseOf } from "./egress";
 import { defaultHoldScreens } from "./hold-screen";
+import { screenShareAudioOf } from "./screen-share-audio";
 import { destAspectOf, type DestAspect, type Destination, type DestStatus, type Env, type PublicDestination, type PublicStudio, type StudioState } from "./types";
 
 export const DEV_API_KEY = "devkey";
@@ -229,6 +230,7 @@ export function publicState(state: StudioState, opts: { includeUrls: boolean }):
     // Not burned in means not on the stream, so not in public state either.
     captionLine: state.captions?.on && state.captions.burn ? (state.captionLine ?? null) : null,
     holdScreens: state.holdScreens ?? defaultHoldScreens(),
+    screenShareAudio: screenShareAudioOf(state.screenShareAudio),
     createdAt: state.createdAt,
     separateRecordings: Boolean(state.separateRecordings),
     isoSessionId: state.isoSessionId ?? null,

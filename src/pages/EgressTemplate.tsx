@@ -21,7 +21,8 @@ import type { LayoutMode } from "../lib/wasm";
  * Headless compositor. LiveKit Egress Chrome loads this URL and waits for
  * console.log("START_RECORDING") before capturing the tab to RTMP + file.
  *
- * Audio tracks are attached unmuted so tab capture includes program sound.
+ * Audio tracks are attached unmuted so tab capture includes program sound,
+ * including ScreenShareAudio (tab/system audio, published with voice processing off).
  * Video is composed on a Worker + OffscreenCanvas when the browser allows it.
  * A hold screen drops camera/mic from this tab mix without unpublishing the room.
  */

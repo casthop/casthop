@@ -2,7 +2,7 @@
 
 [package]
 name = "casthop-hot"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 license = "AGPL-3.0-only"
 description = "workers-rs bench Worker for Casthop hot /api CPU (JWT mint/verify). Not on the live path."

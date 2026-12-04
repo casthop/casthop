@@ -4,16 +4,28 @@ User-facing changes, grouped by tagged release.
 
 ## [Unreleased]
 
-### Added
+## [0.4.0] - 2026-12-04
 
-- Screen share can include tab or system audio where the browser allows it, published as its own track with echo cancellation and noise suppression off. The host gets a volume slider and mute, applied in the compositor so a guest share is mixed even if that guest's browser never picked up the fader. A short hint appears when the share has picture but no sound (for example a window on macOS). Shared audio goes into the program, the RTMP output, and the mixed recording. ([#151](https://github.com/casthop/casthop/issues/151))
-- Hosts can put up Starting soon, Be right back, and Thanks for watching screens in one click, with an optional image or looping MP4/WebM and a short title. Starting soon can count down to a chosen time and optionally switch back to the stage at zero. Cameras and mics stay off the stream and recording while a screen is up; people in the studio can still talk. The screen is drawn on both 16:9 and 9:16 outputs.
-- Studio chat shows YouTube Super Chats, Super Stickers, new members and gifted memberships, Twitch subs and bits, and Kick subs. A filter shows chat, alerts, or both. Hosts can pin an alert onto the video the same way as a comment. Alerts are stored with the show chat and returned by `GET /api/studios/:id/chat` and the MCP `get_chat` tool.
-- Hosts can run a live poll with 2 to 5 options. Viewers vote in YouTube, Twitch, Kick, and studio chat by typing 1, 2, 3 (one vote per viewer per platform). A results bar can be shown on the stream and hidden again. Results stay with the show, with a CSV export from the studio, HTTP API, and MCP server.
-- Hosted Casthop waitlist on the marketing site, with founding pricing for people who join. Signups stay pending until a confirmation link is clicked. If mail is off, the form says the address was saved; a later signup or a manual resend can send the mail once it is configured. Self-hosting stays free.
-- Waitlist confirmation mail can use a Cloudflare Email Sending `EMAIL` binding. `MAIL_FROM` defaults to `waitlist@casthop.com`.
-- Pricing in the marketing site nav, scrolling to the hosted waitlist.
-- Optional Cloudflare Web Analytics beacon on the marketing site via `CF_BEACON_TOKEN` (unset by default; self-hosters leave it empty).
+Features added since 0.3.0.
+
+### Features
+
+- Hosts can put up Starting soon, Be right back, and Thanks for watching screens in one click, with an optional image or looping MP4/WebM and a short title. Starting soon can count down to a chosen time and optionally switch back to the stage at zero. Cameras and mics stay off the stream and recording while a screen is up; people in the studio can still talk. The screen is drawn on both 16:9 and 9:16 outputs. ([#138](https://github.com/casthop/casthop/pull/138))
+- Screen share can include tab or system audio where the browser allows it, published as its own track with echo cancellation and noise suppression off. The host gets a volume slider and mute, applied in the compositor so a guest share is mixed even if that guest's browser never picked up the fader. A short hint appears when the share has picture but no sound (for example a window on macOS). Shared audio goes into the program, the RTMP output, and the mixed recording. ([#152](https://github.com/casthop/casthop/pull/152))
+- Studio chat shows YouTube Super Chats, Super Stickers, new members and gifted memberships, Twitch subs and bits, and Kick subs. A filter shows chat, alerts, or both. Hosts can pin an alert onto the video the same way as a comment. Alerts are stored with the show chat and returned by `GET /api/studios/:id/chat` and the MCP `get_chat` tool. ([#132](https://github.com/casthop/casthop/pull/132))
+- Hosts can run a live poll with 2 to 5 options. Viewers vote in YouTube, Twitch, Kick, and studio chat by typing 1, 2, 3 (one vote per viewer per platform). A results bar can be shown on the stream and hidden again. Results stay with the show, with a CSV export from the studio, HTTP API, and MCP server. ([#131](https://github.com/casthop/casthop/pull/131))
+- Hosted Casthop waitlist on the marketing site, with founding pricing for people who join. Signups stay pending until a confirmation link is clicked. If mail is off, the form says the address was saved; a later signup or a manual resend can send the mail once it is configured. Self-hosting stays free. ([#133](https://github.com/casthop/casthop/pull/133))
+- Waitlist confirmation mail can use a Cloudflare Email Sending `EMAIL` binding. `MAIL_FROM` defaults to `waitlist@casthop.com`. ([#134](https://github.com/casthop/casthop/pull/134))
+- Pricing in the marketing site nav, scrolling to the hosted waitlist. ([#135](https://github.com/casthop/casthop/pull/135))
+- Optional Cloudflare Web Analytics beacon on the marketing site via `CF_BEACON_TOKEN` (unset by default; self-hosters leave it empty). ([#135](https://github.com/casthop/casthop/pull/135))
+
+### Fixes
+
+- The `ws` package is pinned to 8.23.0, which includes the fix for GHSA-37g9-w4hg-h9qr. ([#136](https://github.com/casthop/casthop/pull/136))
+
+### Dependencies
+
+- Several JavaScript and Rust dependencies were updated, including lucide-react, Vite, and crates used by the casthop-hot bench worker.
 
 ## [0.3.0] - 2026-12-01
 

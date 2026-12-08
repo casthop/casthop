@@ -34,6 +34,12 @@ EGRESS_TEMPLATE_URL=http://127.0.0.1:5173/egress-template
 # GITHUB_CLIENT_ID=
 # GITHUB_CLIENT_SECRET=
 
+# Optional X Livestream OAuth (confidential client). Unset hides Connect X.
+# Callback is <PUBLIC_ORIGIN>/api/auth/x/callback. Scopes: broadcast.read
+# broadcast.write offline.access users.read. The stream key is never shown.
+# X_CLIENT_ID=
+# X_CLIENT_SECRET=
+
 # Optional YouTube Live chat ingest. Unset hides destination comments; the studio stays quiet (no errors).
 # API key + live chat id (or video id), or a YouTube Data API OAuth refresh token (finds the active broadcast).
 # The studio id(s), comma-separated, that show this chat. Unset: no studio polls it.
@@ -46,7 +52,7 @@ EGRESS_TEMPLATE_URL=http://127.0.0.1:5173/egress-template
 # YOUTUBE_OAUTH_REFRESH_TOKEN=
 
 # Optional Twitch and Kick chat while live (read-only, no login). Unset hides them.
-# Twitch channel name; Kick numeric chatroom id. X chat is not supported (no free chat API).
+# Twitch channel name; Kick numeric chatroom id.
 # TWITCH_CHANNEL=
 # KICK_CHATROOM_ID=
 

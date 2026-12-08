@@ -70,6 +70,7 @@ Egress は LiveKit のサービスです。非表示のスタジオページを�
 | `MAIL_WEBHOOK_URL` | メールを送るたびに、Casthop がここへ JSON `{ to, subject, text }` を POST します。 | 本番のサーバーでは、メールサービスを指定します。未設定ならメールはターミナルに出力されます。 | 未設定 |
 | `MAIL_WEBHOOK_TOKEN` | Webhook の呼び出しごとに `Authorization: Bearer <token>` として送られ、メール側で検証できます。 | メール Webhook に認証が必要なとき。 | 未設定 |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | 「Sign in with GitHub」を有効にします。GitHub で OAuth アプリを作り、コールバックを `<PUBLIC_ORIGIN>/api/auth/github/callback` にします。 | GitHub でサインインしたいとき。未設定ならボタンは出ません。 | 未設定 |
+| `X_CLIENT_ID`, `X_CLIENT_SECRET` | 配信先の Connect X を有効にします。機密 OAuth 2.0 クライアント。コールバックは `<PUBLIC_ORIGIN>/api/auth/x/callback`。Casthop がストリームソースを作るか再利用し、キーは表示しません。未設定なら Connect X は出ません。キーを貼る X 行はそのままです。 | X にワンクリックでライブしたいとき。スコープ: `broadcast.read`、`broadcast.write`、`offline.access`、`users.read`。 | 未設定 |
 
 ## ホスト版ウェイトリスト
 
@@ -114,7 +115,7 @@ Content-Security-Policy を足す場合は、`script-src` に `https://static.cl
 | `TWITCH_CHANNEL` | 読み取る Twitch のチャンネル名。ログインは不要です。 | 未設定 |
 | `KICK_CHATROOM_ID` | 読み取る Kick のチャットルーム番号。 | 未設定 |
 
-YouTube では、API キーと ID のどれか 1 つ、または 3 つの OAuth の値を設定します。X には無料のチャット API がないため、X のチャットは非対応です。LinkedIn のコメントも非対応です。
+YouTube では、API キーと ID のどれか 1 つ、または 3 つの OAuth の値を設定します。ホストが X アカウントを接続すると、X のチャットが入ります。LinkedIn のコメントは非対応です。
 
 ## タイミング
 

@@ -1666,13 +1666,26 @@ a {
 }
 
 .studio .panel-body input,
-.studio .dest .t input {
+.studio .dest .t input,
+.studio .dest .t select {
   height: 32px;
   border-radius: 8px;
   border: 1px solid var(--line2);
   background: var(--s1);
   color: var(--tx);
   padding: 0 10px;
+}
+
+.studio .dest .x-account {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.studio .dest .x-account .hint {
+  margin: 0;
+  color: var(--mu);
+  font-size: 12px;
 }
 
 .studio .panel-actions {

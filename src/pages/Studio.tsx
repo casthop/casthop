@@ -34,6 +34,8 @@ import {
   pollCsvPath,
   sendChat,
   setDestinations,
+  setXAccount,
+  xConnectPath,
   setLayout,
   setScreenShareAudio,
   setBanner,
@@ -359,6 +361,8 @@ export function Studio() {
   const [error, setError] = useState("");
   const [chatDraft, setChatDraft] = useState("");
   const [youtubeChat, setYoutubeChat] = useState(Boolean(shot));
+  const [xChat, setXChat] = useState(false);
+  const [xOauth, setXOauth] = useState(false);
   const [panel, setPanel] = useState<PanelId | null>(shot === "chat" ? "chat" : null);
   const [goLiveOpen, setGoLiveOpen] = useState(shot === "golive");
   const [addRtmp, setAddRtmp] = useState(false);
@@ -398,9 +402,28 @@ export function Studio() {
   useEffect(() => {
     if (shot) return;
     void getConfig(id)
-      .then((cfg) => setYoutubeChat(cfg.destinationChat.youtube))
-      .catch(() => setYoutubeChat(false));
+      .then((cfg) => {
+        setYoutubeChat(cfg.destinationChat.youtube);
+        setXChat(Boolean(cfg.destinationChat.x));
+        setXOauth(Boolean(cfg.x));
+      })
+      .catch(() => {
+        setYoutubeChat(false);
+        setXChat(false);
+        setXOauth(false);
+      });
   }, [id, shot]);
+
+  useEffect(() => {
+    if (shot) return;
+    const q = new URLSearchParams(window.location.search);
+    const x = q.get("x");
+    if (!x) return;
+    if (x === "error") setError(t("errXConnect"));
+    q.delete("x");
+    const next = q.toString();
+    window.history.replaceState({}, "", next ? `${window.location.pathname}?${next}` : window.location.pathname);
+  }, [shot, t]);
 
   const isoOnStage = Boolean(studio?.participants.some((p) => p.identity === identityRef.current && p.onStage));
   const isoActive = Boolean(
@@ -2493,7 +2516,11 @@ export function Studio() {
           <div className="ph">
             <h3>
               {panelTitle(panel, t)}
-              {panel === "chat" && (isHost && youtubeChat) ? <span className="sub">{t("chatStudioYoutube")}</span> : null}
+              {panel === "chat" && isHost && (youtubeChat || xChat) ? (
+                <span className="sub">
+                  {youtubeChat && xChat ? t("chatStudioDestinations") : xChat ? t("chatStudioX") : t("chatStudioYoutube")}
+                </span>
+              ) : null}
             </h3>
             <button className="btn quiet" type="button" aria-label={t("closePanel")} onClick={() => setPanel(null)}>
               <X className="i" size={16} strokeWidth={1.6} />
@@ -2513,6 +2540,24 @@ export function Studio() {
             <DestinationsPanel
               studio={studio}
               isHost={isHost}
+              xOauth={xOauth}
+              onXDisconnect={async () => {
+                try {
+                  const saved = await setXAccount(id, { disconnect: true });
+                  setStudio((prev) => mergeStudio(prev, saved, prev?.viewerRole ?? "guest"));
+                  setXChat(false);
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : t("errXConnect"));
+                }
+              }}
+              onXChatOption={async (chatOption) => {
+                try {
+                  const saved = await setXAccount(id, { chatOption });
+                  setStudio((prev) => mergeStudio(prev, saved, prev?.viewerRole ?? "guest"));
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : t("errSave"));
+                }
+              }}
               addRtmp={addRtmp}
               rtmpDraft={rtmpDraft}
               onDraft={setRtmpDraft}
@@ -3098,9 +3143,23 @@ function ChatPanel({
   );
 }
 
+const X_CHAT_OPTIONS = [1, 2, 3, 4, 5, 6] as const;
+
+function xChatOptionLabel(option: number, t: Translate): string {
+  if (option === 1) return t("xChatOff");
+  if (option === 3) return t("xChatVerified");
+  if (option === 4) return t("xChatFollows");
+  if (option === 5) return t("xChatSubscribers");
+  if (option === 6) return t("xChatFollowsOfFollows");
+  return t("xChatEveryone");
+}
+
 function DestinationsPanel({
   studio,
   isHost,
+  xOauth,
+  onXDisconnect,
+  onXChatOption,
   addRtmp,
   rtmpDraft,
   onDraft,
@@ -3112,6 +3171,9 @@ function DestinationsPanel({
 }: {
   studio: PublicStudio;
   isHost: boolean;
+  xOauth: boolean;
+  onXDisconnect: () => Promise<void>;
+  onXChatOption: (chatOption: number) => Promise<void>;
   addRtmp: boolean;
   rtmpDraft: string;
   onDraft: (value: string) => void;
@@ -3163,7 +3225,33 @@ function DestinationsPanel({
                 t={t}
               />
             ) : null}
-            {isHost ? (
+            {isHost && xOauth && d.kind === "x" ? (
+              d.managed ? (
+                <div className="x-account">
+                  <p className="hint">{t("xConnected", { name: d.detail.replace(/^@/, "") })}</p>
+                  <label>
+                    {t("xChatWho")}
+                    <select
+                      value={d.xChatOption ?? 2}
+                      onChange={(e) => void onXChatOption(Number(e.target.value))}
+                    >
+                      {X_CHAT_OPTIONS.map((option) => (
+                        <option key={option} value={option}>
+                          {xChatOptionLabel(option, t)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button className="btn ghost" type="button" onClick={() => void onXDisconnect()}>
+                    {t("xDisconnect")}
+                  </button>
+                </div>
+              ) : (
+                <a className="btn ghost" href={xConnectPath(studio.id)}>
+                  {t("xConnect")}
+                </a>
+              )
+            ) : isHost ? (
               <label>
                 {t("destRtmpUrlNamed", { label: d.label })}
                 <input

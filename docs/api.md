@@ -30,7 +30,8 @@ Base URL is your site (`http://127.0.0.1:5173` locally). JSON unless noted.
 | GET | `/api/studios` | read | Studios this account can host |
 | POST | `/api/studios` | write | Body `{ "title": "…" }` |
 | GET | `/api/studios/:id` | read | State, people, masked destinations. No stream keys |
-| POST | `/api/studios/:id/destinations` | write | Body `{ "destinations": [{ "id", "kind", "label", "url", "enabled", "aspect" }] }`. `kind` is `youtube`, `linkedin`, `x`, or `custom`. `aspect` is `landscape` or `portrait`. Omit `url` to keep the stored key |
+| POST | `/api/studios/:id/destinations` | write | Body `{ "destinations": [{ "id", "kind", "label", "url", "enabled", "aspect" }] }`. `kind` is `youtube`, `linkedin`, `x`, or `custom`. `aspect` is `landscape` or `portrait`. Omit `url` to keep the stored key. An OAuth-managed X destination never returns `url`. |
+| POST | `/api/studios/:id/x` | write | `{ "disconnect": true }` or `{ "chatOption": 0–6 }`. 404 if `X_CLIENT_ID` / `X_CLIENT_SECRET` are unset. Connecting an account is a browser OAuth redirect (`GET /api/studios/:id/x/connect`), not this token API. |
 | POST | `/api/studios/:id/live` | write | `{ "live": true }` or `{ "live": false }` |
 | GET | `/api/studios/:id/recordings` | read | Mixed filename (on the Egress machine), captions, polls, per-person tracks |
 | GET | `/api/studios/:id/recordings/iso/:trackId` | read | Download a per-person recording |

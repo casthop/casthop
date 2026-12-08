@@ -110,7 +110,8 @@ export function getConfig(studioId?: string) {
     github: boolean;
     signin: "external" | "default";
     signedIn: boolean;
-    destinationChat: { youtube: boolean };
+    x: boolean;
+    destinationChat: { youtube: boolean; x: boolean };
   }>(studioId ? `/api/config?studio=${encodeURIComponent(studioId)}` : "/api/config");
 }
 
@@ -178,6 +179,17 @@ export async function setDestinations(id: string, destinations: PublicDestinatio
   return api<PublicStudio>(`/api/studios/${seg(id)}/destinations`, {
     method: "POST",
     body: JSON.stringify({ destinations }),
+  });
+}
+
+export function xConnectPath(id: string) {
+  return `/api/studios/${seg(id)}/x/connect`;
+}
+
+export async function setXAccount(id: string, body: { disconnect?: true; chatOption?: number }) {
+  return api<PublicStudio>(`/api/studios/${seg(id)}/x`, {
+    method: "POST",
+    body: JSON.stringify(body),
   });
 }
 

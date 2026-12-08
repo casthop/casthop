@@ -73,8 +73,9 @@ cargo run -p casthop-post -- hls data/recordings/<file>.mp4 /tmp/replay-hls
 - **YouTube:** `YOUTUBE_API_KEY` と、`YOUTUBE_LIVE_CHAT_ID` または `YOUTUBE_VIDEO_ID` を設定します。または、3 つの `YOUTUBE_OAUTH_*` の値を設定すると、自分の進行中のライブ配信を探します。 表示するスタジオを `YOUTUBE_CHAT_STUDIO_ID` に設定します。
 - **Twitch:** `TWITCH_CHANNEL` にチャンネル名を設定します。
 - **Kick:** `KICK_CHATROOM_ID` にチャットルーム番号を設定します。
+- **X:** `X_CLIENT_ID` と `X_CLIENT_SECRET` を設定し、配信先で X アカウントを接続します。ストリームキーは表示しません。未設定なら Connect X は出ません。
 
-未設定の場合、そのソースは表示されません。何も壊れません。コメントを読み取るのはライブ中だけで、リプレイには保存されません。X には無料のチャット API がないため、X のチャットは非対応です。LinkedIn のコメントにはパートナー API が必要で、非対応です。[設定](/docs/configuration) を見てください。
+未設定の場合、そのソースは表示されません。何も壊れません。コメントを読み取るのはライブ中だけで、リプレイには保存されません。LinkedIn のコメントにはパートナー API が必要で、非対応です。[設定](/docs/configuration) を見てください。
 
 ## 誰に何が見えるか
 

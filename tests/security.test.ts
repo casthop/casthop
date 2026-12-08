@@ -109,6 +109,23 @@ test("host publicState includes destination urls", () => {
   assert.equal(json.includes("eg_1"), true);
 });
 
+test("managed destinations never include the stream key", () => {
+  const managed: Destination = {
+    ...dest(secretUrl),
+    id: "x",
+    kind: "x",
+    label: "X",
+    managed: true,
+    xChatOption: 2,
+  };
+  const shown = publicDestinations([managed], true);
+  assert.equal(shown[0]?.url, undefined);
+  assert.equal(shown[0]?.managed, true);
+  assert.equal(shown[0]?.hasKey, true);
+  assert.equal(shown[0]?.xChatOption, 2);
+  assert.equal(JSON.stringify(shown).includes(secretUrl), false);
+});
+
 test("publicState omits destChat cursor and includes pinnedChat", () => {
   const raw = {
     ...state(secretUrl),

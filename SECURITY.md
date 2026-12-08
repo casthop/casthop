@@ -49,6 +49,7 @@ These never go in git, client bundles, or logs:
 | API tokens (`chp_…`) | Shown once on create. Stored as SHA-256. `Authorization: Bearer` only; never in URLs or logs. Scoped to that account's studios. |
 | `GITHUB_CLIENT_SECRET`, `MAIL_WEBHOOK_TOKEN` | Worker secrets, if you use those features. |
 | `YOUTUBE_API_KEY`, `YOUTUBE_OAUTH_CLIENT_SECRET`, `YOUTUBE_OAUTH_REFRESH_TOKEN` | Worker secrets, if you ingest YouTube Live chat. The live chat id / page token cursor is not returned to guests. |
+| `X_CLIENT_SECRET` | Worker secret, if you use Connect X. Access and refresh tokens stay in D1. The X stream key is never sent to the browser. |
 | `CASTHOP_EXTERNAL_AUTH_KEYS`, `CASTHOP_SERVICE_KEYS` | Worker secrets, only if you use the hosted-mode hooks. |
 
 Local defaults in `.env.example` / `.dev.vars.example` (`devkey` / `casthop_dev_secret_…`) are public and loopback-only. The Worker returns 503 if that pair is used with a non-loopback LiveKit URL. Generate real keys with `lk generate-keys` before any networked deploy.

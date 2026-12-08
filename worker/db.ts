@@ -115,6 +115,25 @@ export const SCHEMA = [
     count INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (day, event)
   )`,
+  `CREATE TABLE IF NOT EXISTS x_oauth_states (
+    state TEXT PRIMARY KEY,
+    studio_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    code_verifier TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS studio_x (
+    studio_id TEXT PRIMARY KEY,
+    x_user_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    access_token TEXT NOT NULL,
+    refresh_token TEXT NOT NULL,
+    access_expires_at INTEGER NOT NULL,
+    source_id TEXT NOT NULL,
+    chat_option INTEGER NOT NULL,
+    broadcast_id TEXT,
+    created_at INTEGER NOT NULL
+  )`,
 ] as const;
 
 /** The studio list returns at most this many, newest first. */
@@ -145,6 +164,30 @@ export const Q = {
   insertOauth: "INSERT INTO oauth_states (state, expires_at) VALUES (?, ?)",
   oauthByState: "SELECT state, expires_at FROM oauth_states WHERE state = ?",
   deleteOauth: "DELETE FROM oauth_states WHERE state = ?",
+  insertXOauth:
+    "INSERT INTO x_oauth_states (state, studio_id, account_id, code_verifier, expires_at) VALUES (?, ?, ?, ?, ?)",
+  xOauthByState: "SELECT state, studio_id, account_id, code_verifier, expires_at FROM x_oauth_states WHERE state = ?",
+  deleteXOauth: "DELETE FROM x_oauth_states WHERE state = ?",
+  deleteExpiredXOauth: "DELETE FROM x_oauth_states WHERE expires_at < ?",
+  upsertStudioX: `INSERT INTO studio_x (studio_id, x_user_id, username, access_token, refresh_token, access_expires_at, source_id, chat_option, broadcast_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(studio_id) DO UPDATE SET
+      x_user_id = excluded.x_user_id,
+      username = excluded.username,
+      access_token = excluded.access_token,
+      refresh_token = excluded.refresh_token,
+      access_expires_at = excluded.access_expires_at,
+      source_id = excluded.source_id,
+      chat_option = excluded.chat_option,
+      broadcast_id = excluded.broadcast_id`,
+  studioXByStudio:
+    "SELECT studio_id, x_user_id, username, access_token, refresh_token, access_expires_at, source_id, chat_option, broadcast_id, created_at FROM studio_x WHERE studio_id = ?",
+  updateStudioXTokens:
+    "UPDATE studio_x SET access_token = ?, refresh_token = ?, access_expires_at = ? WHERE studio_id = ?",
+  updateStudioXBroadcast: "UPDATE studio_x SET broadcast_id = ? WHERE studio_id = ?",
+  updateStudioXChatOption: "UPDATE studio_x SET chat_option = ? WHERE studio_id = ?",
+  updateStudioXSource: "UPDATE studio_x SET source_id = ? WHERE studio_id = ?",
+  deleteStudioX: "DELETE FROM studio_x WHERE studio_id = ?",
   insertStudio: "INSERT INTO studios (id, title, created_at, owner_id, tenant_id) VALUES (?, ?, ?, ?, ?)",
   studioById: "SELECT id, title, created_at, owner_id FROM studios WHERE id = ?",
   listStudios: `SELECT s.id, s.title, s.owner_id, s.created_at, m.role FROM studios s INNER JOIN studio_members m ON m.studio_id = s.id WHERE m.account_id = ? ORDER BY s.created_at DESC LIMIT ${LIST_STUDIOS_MAX}`,
@@ -324,6 +367,7 @@ export async function ensureDb(db: D1Database): Promise<void> {
     db.prepare(Q.deleteExpiredSessions).bind(now),
     db.prepare(Q.deleteExpiredMagic).bind(now),
     db.prepare(Q.deleteExpiredOauth).bind(now),
+    db.prepare(Q.deleteExpiredXOauth).bind(now),
     db.prepare(Q.deleteStaleRates).bind(now - SIGNIN_WINDOW_MS),
   ]);
 }
@@ -670,6 +714,7 @@ export async function deleteStudioRows(db: D1Database, studioId: string): Promis
     db.prepare(Q.deleteStudioInvites).bind(studioId),
     db.prepare(Q.deleteStudioReplays).bind(studioId),
     db.prepare(Q.deleteStudioClips).bind(studioId),
+    db.prepare(Q.deleteStudioX).bind(studioId),
     db.prepare(Q.deleteStudio).bind(studioId),
   ]);
 }
@@ -839,4 +884,85 @@ export async function waitlistCounts(db: D1Database): Promise<{ pending: number;
   const pending = (await first<{ n: number }>(db, Q.countWaitlistPending))?.n ?? 0;
   const confirmed = (await first<{ n: number }>(db, Q.countWaitlistConfirmed))?.n ?? 0;
   return { pending: Number(pending), confirmed: Number(confirmed) };
+}
+
+export type XOauthRow = {
+  state: string;
+  studio_id: string;
+  account_id: string;
+  code_verifier: string;
+  expires_at: number;
+};
+
+export type StudioXRow = {
+  studio_id: string;
+  x_user_id: string;
+  username: string;
+  access_token: string;
+  refresh_token: string;
+  access_expires_at: number;
+  source_id: string;
+  chat_option: number;
+  broadcast_id: string | null;
+  created_at: number;
+};
+
+export async function insertXOauth(
+  db: D1Database,
+  row: { state: string; studioId: string; accountId: string; codeVerifier: string; expiresAt: number },
+): Promise<void> {
+  await run(db, Q.insertXOauth, row.state, row.studioId, row.accountId, row.codeVerifier, row.expiresAt);
+}
+
+export async function xOauthByState(db: D1Database, state: string): Promise<XOauthRow | null> {
+  return first<XOauthRow>(db, Q.xOauthByState, state);
+}
+
+export async function deleteXOauth(db: D1Database, state: string): Promise<void> {
+  await run(db, Q.deleteXOauth, state);
+}
+
+export async function upsertStudioX(db: D1Database, row: StudioXRow): Promise<void> {
+  await run(
+    db,
+    Q.upsertStudioX,
+    row.studio_id,
+    row.x_user_id,
+    row.username,
+    row.access_token,
+    row.refresh_token,
+    row.access_expires_at,
+    row.source_id,
+    row.chat_option,
+    row.broadcast_id,
+    row.created_at,
+  );
+}
+
+export async function studioXByStudio(db: D1Database, studioId: string): Promise<StudioXRow | null> {
+  return first<StudioXRow>(db, Q.studioXByStudio, studioId);
+}
+
+export async function updateStudioXTokens(
+  db: D1Database,
+  studioId: string,
+  tokens: { access: string; refresh: string; expiresAt: number },
+): Promise<void> {
+  await run(db, Q.updateStudioXTokens, tokens.access, tokens.refresh, tokens.expiresAt, studioId);
+}
+
+export async function updateStudioXBroadcast(db: D1Database, studioId: string, broadcastId: string | null): Promise<void> {
+  await run(db, Q.updateStudioXBroadcast, broadcastId, studioId);
+}
+
+export async function updateStudioXChatOption(db: D1Database, studioId: string, chatOption: number): Promise<void> {
+  await run(db, Q.updateStudioXChatOption, chatOption, studioId);
+}
+
+export async function updateStudioXSource(db: D1Database, studioId: string, sourceId: string): Promise<void> {
+  await run(db, Q.updateStudioXSource, sourceId, studioId);
+}
+
+export async function deleteStudioX(db: D1Database, studioId: string): Promise<void> {
+  await run(db, Q.deleteStudioX, studioId);
 }

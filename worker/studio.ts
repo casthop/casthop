@@ -1,5 +1,25 @@
 import { DEST_CHAT_BACKOFF_MS, destChatConfigured, destChatProviders, type YoutubeTokenCache } from "./chat-ingest";
 import {
+  deleteStudioX,
+  studioXByStudio,
+  updateStudioXBroadcast,
+  updateStudioXChatOption,
+  updateStudioXSource,
+  updateStudioXTokens,
+} from "./db";
+import {
+  endXBroadcast,
+  ensureXSource,
+  liveXTokens,
+  pollXChat as fetchXChatPage,
+  startXBroadcast,
+  xChatOption,
+  xLiveMessage,
+  xOauthConfigured,
+  xSourceIngest,
+  X_DEFAULT_CHAT_OPTION,
+} from "./x-live";
+import {
   CAPTION_CHUNKS_MAX,
   CAPTION_FLUSH_MS,
   CAPTION_RATE_MAX,
@@ -26,7 +46,7 @@ import {
   writePollCsv,
 } from "./polls";
 import { parseScreenShareAudio, screenShareAudioOf } from "./screen-share-audio";
-import { defaultDestinations, destAspectOf, MAX_ON_STAGE, type CaptionCue, type ChatMessage, type Env, type IsoTrack, type LayoutId, type StudioState } from "./types";
+import { defaultDestinations, destAspectOf, MAX_ON_STAGE, type CaptionCue, type ChatMessage, type Destination, type Env, type IsoTrack, type LayoutId, type StudioState } from "./types";
 import {
   defaultHoldScreens,
   holdScreenView,
@@ -284,9 +304,10 @@ export class StudioDurableObject {
         // RTMP_* are deployment-wide. A real ingest URL carries the operator's
         // stream key, and any account can create a studio, so only local
         // stand-ins are copied in. Owners add real URLs per studio.
-        destinations: defaultDestinations(this.env).map((d) =>
-          !d.url || isLoopbackUrl(d.url) ? d : { ...d, url: "", enabled: false },
-        ),
+        destinations: defaultDestinations(this.env).map((d) => {
+          if (d.kind === "x" && xOauthConfigured(this.env)) return { ...d, url: "", enabled: false };
+          return !d.url || isLoopbackUrl(d.url) ? d : { ...d, url: "", enabled: false };
+        }),
         participants: [],
         talkback: null,
         micChangeRequests: [],
@@ -513,6 +534,67 @@ export class StudioDurableObject {
         return json(publicState((await this.getState()) ?? state, { includeUrls: true }));
       }
       return json(publicState((await this.getState()) ?? state, { includeUrls: true }));
+    }
+
+    if (action === "x-account") {
+      if (!isHost) return json({ error: "host key required" }, 403);
+      if (body.connected === undefined && body.username === undefined && body.chatOption !== undefined) {
+        const option = xChatOption(body.chatOption);
+        if (option === null) return json({ error: "invalid chat option" }, 400);
+        const xDest = state.destinations.find((d) => d.kind === "x" && d.managed);
+        if (!xDest) return json({ error: "X is not connected" }, 404);
+        await updateStudioXChatOption(this.env.DB, state.id, option);
+        xDest.xChatOption = option;
+        await this.putState(state);
+        return json(publicState(state, { includeUrls: true }));
+      }
+      if (body.connected === false) {
+        await deleteStudioX(this.env.DB, state.id);
+        const xDest = state.destinations.find((d) => d.kind === "x");
+        if (xDest) {
+          xDest.managed = false;
+          xDest.url = "";
+          xDest.detail = "Account";
+          xDest.enabled = false;
+          xDest.error = null;
+          xDest.status = "idle";
+          delete xDest.xChatOption;
+        }
+        await this.putState(state);
+        return json(publicState(state, { includeUrls: true }));
+      }
+      const username = asName(body.username, "").replace(/^@/, "");
+      if (!username) return json({ error: "username required" }, 400);
+      const option = xChatOption(body.chatOption) ?? X_DEFAULT_CHAT_OPTION;
+      let xDest = state.destinations.find((d) => d.kind === "x");
+      if (!xDest) {
+        xDest = {
+          id: "x",
+          kind: "x",
+          label: "X",
+          detail: `@${username}`,
+          url: "",
+          enabled: true,
+          status: "idle",
+          error: null,
+          retryCount: 0,
+          retryAt: null,
+          aspect: "landscape",
+          managed: true,
+          xChatOption: option,
+        };
+        state.destinations = [...state.destinations, xDest];
+      } else {
+        xDest.managed = true;
+        xDest.detail = `@${username}`;
+        xDest.url = "";
+        xDest.enabled = true;
+        xDest.error = null;
+        xDest.status = "idle";
+        xDest.xChatOption = option;
+      }
+      await this.putState(state);
+      return json(publicState(state, { includeUrls: true }));
     }
 
     if (action === "banner") {
@@ -1085,6 +1167,9 @@ export class StudioDurableObject {
       return json(publicState(state, { includeUrls: true }));
     }
 
+    await this.prepareXLive(state);
+    await this.putState(state);
+
     const landUrls = enabledUrls(state.destinations, "landscape");
     const portUrls = enabledUrls(state.destinations, "portrait");
     const filepath = recordingPathFor(state.id);
@@ -1121,6 +1206,7 @@ export class StudioDurableObject {
       setDestStatuses(latest.destinations, "connecting", null, "landscape");
       await this.putState(latest);
       if (portUrls.length) await this.ensurePortraitEgress(latest);
+      await this.startXBroadcastIfNeeded((await this.getState()) ?? latest);
       await this.scheduleWatch(Date.now() + nextWatchMs(false));
       return json(publicState((await this.getState()) ?? latest, { includeUrls: true }));
     } catch (err) {
@@ -1174,6 +1260,7 @@ export class StudioDurableObject {
     this.clearPortraitRecovery(latest);
     latest.destChat = undefined;
     latest.captionLine = null;
+    await this.endXLive(latest);
     this.platformHub?.close();
     this.platformBuffer = [];
     setDestStatuses(latest.destinations, reason === "stopped" ? "stopped" : "idle", null);
@@ -1249,8 +1336,11 @@ export class StudioDurableObject {
     await this.watch(state);
     const latest = await this.getState();
     if (!latest) return;
-    await this.pollDestChat(latest);
-    await this.tickPlatforms(chatActive(latest));
+    await this.startXBroadcastIfNeeded(latest);
+    const after = (await this.getState()) ?? latest;
+    await this.pollDestChat(after);
+    await this.pollXLiveChat((await this.getState()) ?? after);
+    await this.tickPlatforms(chatActive((await this.getState()) ?? after));
   }
 
   // Twitch and Kick hold sockets. Each reconnects on its own backoff; the alarm only revives due ones.
@@ -1376,9 +1466,161 @@ export class StudioDurableObject {
   }
 
   private async dropDestChat(state: StudioState): Promise<void> {
-    if (!state.destChat?.youtube) return;
+    if (!state.destChat?.youtube && !state.destChat?.x) return;
     state.destChat = undefined;
     await this.putState(state);
+  }
+
+  private async loadXTokens(studioId: string) {
+    const row = await studioXByStudio(this.env.DB, studioId);
+    if (!row) return null;
+    const tokens = await liveXTokens(this.env, row);
+    if (!tokens) return null;
+    if (tokens.expiresAt !== row.access_expires_at || tokens.refresh !== row.refresh_token) {
+      await updateStudioXTokens(this.env.DB, studioId, tokens);
+    }
+    return { row, tokens };
+  }
+
+  private async prepareXLive(state: StudioState): Promise<void> {
+    const dest = state.destinations.find((d) => d.kind === "x" && d.enabled);
+    if (!dest || !xOauthConfigured(this.env)) return;
+    const loaded = await this.loadXTokens(state.id);
+    if (!loaded) {
+      if (!dest.managed && dest.url) return;
+      dest.status = "failed";
+      dest.error = "Connect an X account first.";
+      dest.url = "";
+      return;
+    }
+    const { row, tokens } = loaded;
+    const source = await ensureXSource(tokens, row.source_id);
+    if ("message" in source) {
+      dest.status = "failed";
+      dest.error = source.message;
+      dest.url = "";
+      return;
+    }
+    if (source.id !== row.source_id) await updateStudioXSource(this.env.DB, state.id, source.id);
+    const url = await xSourceIngest(tokens, source);
+    if (!url) {
+      dest.status = "failed";
+      dest.error = xLiveMessage(502);
+      dest.url = "";
+      return;
+    }
+    dest.url = url;
+    dest.managed = true;
+    dest.error = null;
+  }
+
+  private async failManagedXDest(state: StudioState, dest: Destination, message: string): Promise<void> {
+    const prevLand = enabledUrls(state.destinations, "landscape");
+    const prevPort = enabledUrls(state.destinations, "portrait");
+    dest.status = "failed";
+    dest.error = message;
+    dest.url = "";
+    await this.putState(state);
+    if (state.egressId) {
+      const latest = (await this.getState()) ?? state;
+      await this.syncLiveDestinations(latest, prevLand, prevPort);
+    }
+  }
+
+  private async startXBroadcastIfNeeded(state: StudioState): Promise<void> {
+    if (!xOauthConfigured(this.env) || !state.wantLive) return;
+    const dest = state.destinations.find((d) => d.kind === "x" && d.enabled && d.managed);
+    if (!dest?.url) return;
+    const row = await studioXByStudio(this.env.DB, state.id);
+    if (row?.broadcast_id) return;
+    const loaded = await this.loadXTokens(state.id);
+    if (!loaded) return;
+    const sourceId = loaded.row.source_id;
+    if (!sourceId) return;
+    const option = xChatOption(loaded.row.chat_option) ?? dest.xChatOption ?? X_DEFAULT_CHAT_OPTION;
+    const started = await startXBroadcast(loaded.tokens, {
+      sourceId,
+      title: state.title,
+      chatOption: option,
+    });
+    if ("retry" in started) return;
+    if ("message" in started) {
+      await this.failManagedXDest(state, dest, started.message);
+      return;
+    }
+    await updateStudioXBroadcast(this.env.DB, state.id, started.broadcast.id);
+  }
+
+  private async endXLive(state: StudioState): Promise<void> {
+    const dest = state.destinations.find((d) => d.kind === "x" && d.managed);
+    if (dest) dest.url = "";
+    const row = await studioXByStudio(this.env.DB, state.id);
+    if (!row?.broadcast_id) return;
+    const loaded = await this.loadXTokens(state.id);
+    if (loaded) await endXBroadcast(loaded.tokens, row.broadcast_id);
+    await updateStudioXBroadcast(this.env.DB, state.id, null);
+  }
+
+  private async pollXLiveChat(state: StudioState): Promise<void> {
+    if (!xOauthConfigured(this.env)) return;
+    if (!chatActive(state)) {
+      if (state.destChat?.x) await this.dropDestChat(state);
+      return;
+    }
+    const now = Date.now();
+    const cursor = state.destChat?.x;
+    if (cursor && cursor.nextPollAt > now) {
+      await this.scheduleWatch(cursor.nextPollAt);
+      return;
+    }
+    const row = await studioXByStudio(this.env.DB, state.id);
+    const broadcastId = row?.broadcast_id;
+    if (!broadcastId) return;
+    try {
+      const loaded = await this.loadXTokens(state.id);
+      if (!loaded) return;
+      const page = await fetchXChatPage(loaded.tokens, broadcastId, cursor?.pageToken);
+      const fresh = (await this.getState()) ?? state;
+      if (!chatActive(fresh)) {
+        await this.dropDestChat(fresh);
+        return;
+      }
+      if (!page) {
+        const nextPollAt = now + DEST_CHAT_BACKOFF_MS;
+        fresh.destChat = { ...fresh.destChat, x: { liveChatId: broadcastId, pageToken: cursor?.pageToken, nextPollAt } };
+        await this.putState(fresh);
+        await this.scheduleWatch(nextPollAt);
+        return;
+      }
+      const seen = new Set(fresh.chat.map((m) => m.id));
+      const added: ChatMessage[] = [];
+      for (const msg of page.comments) {
+        if (seen.has(msg.id)) continue;
+        fresh.chat.push(msg);
+        seen.add(msg.id);
+        added.push(msg);
+      }
+      fresh.chat = fresh.chat.slice(-100);
+      applyPollVotes(fresh, added);
+      const nextPollAt = now + page.pollAfterMs;
+      fresh.destChat = {
+        ...fresh.destChat,
+        x: { liveChatId: broadcastId, pageToken: page.pageToken, nextPollAt },
+      };
+      await this.putState(fresh);
+      await this.scheduleWatch(nextPollAt);
+    } catch (err) {
+      console.warn("x chat poll", err);
+      const fresh = (await this.getState()) ?? state;
+      if (!chatActive(fresh)) {
+        await this.dropDestChat(fresh);
+        return;
+      }
+      const nextPollAt = now + DEST_CHAT_BACKOFF_MS;
+      fresh.destChat = { ...fresh.destChat, x: { liveChatId: broadcastId, pageToken: cursor?.pageToken, nextPollAt } };
+      await this.putState(fresh);
+      await this.scheduleWatch(nextPollAt);
+    }
   }
 
   private async pollDestChat(state: StudioState): Promise<void> {
@@ -1404,7 +1646,10 @@ export class StudioDurableObject {
       }
       if (!page || !liveChatId) {
         const nextPollAt = now + DEST_CHAT_BACKOFF_MS;
-        fresh.destChat = { youtube: { liveChatId: liveChatId || cursor?.liveChatId, pageToken: cursor?.pageToken, nextPollAt } };
+        fresh.destChat = {
+          ...fresh.destChat,
+          youtube: { liveChatId: liveChatId || cursor?.liveChatId, pageToken: cursor?.pageToken, nextPollAt },
+        };
         await this.putState(fresh);
         await this.scheduleWatch(nextPollAt);
         return;
@@ -1420,7 +1665,7 @@ export class StudioDurableObject {
       fresh.chat = fresh.chat.slice(-100);
       applyPollVotes(fresh, added);
       const nextPollAt = now + page.pollAfterMs;
-      fresh.destChat = { youtube: { liveChatId, pageToken: page.pageToken, nextPollAt } };
+      fresh.destChat = { ...fresh.destChat, youtube: { liveChatId, pageToken: page.pageToken, nextPollAt } };
       await this.putState(fresh);
       await this.scheduleWatch(nextPollAt);
     } catch (err) {
@@ -1431,7 +1676,10 @@ export class StudioDurableObject {
         return;
       }
       const nextPollAt = now + DEST_CHAT_BACKOFF_MS;
-      fresh.destChat = { youtube: { liveChatId: cursor?.liveChatId, pageToken: cursor?.pageToken, nextPollAt } };
+      fresh.destChat = {
+        ...fresh.destChat,
+        youtube: { liveChatId: cursor?.liveChatId, pageToken: cursor?.pageToken, nextPollAt },
+      };
       await this.putState(fresh);
       await this.scheduleWatch(nextPollAt);
     }

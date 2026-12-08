@@ -7,6 +7,7 @@ import {
   asIdentity,
   asName,
   clearCookie,
+  cookieValue,
   crossOriginCookieWrite,
   devKeyGuardError,
   devModeGuardError,
@@ -20,10 +21,13 @@ import {
   isHostIdentity,
   isSecureRequest,
   OAUTH_COOKIE,
+  OAUTH_TTL_MS,
   originAllowed,
   publicOrigin,
   randomId,
   requestIp,
+  setCookie,
+  SIGNIN_IP_MAX,
   SIGNIN_WINDOW_MS,
   TOKEN_IP_MAX,
   TOKEN_IP_WINDOW_MS,
@@ -70,6 +74,11 @@ import {
   replayById,
   clipById,
   studioById,
+  studioXByStudio,
+  insertXOauth,
+  xOauthByState,
+  deleteXOauth,
+  upsertStudioX,
   updateReplayVisibility,
   updateClipVisibility,
 } from "./db";
@@ -98,6 +107,19 @@ import {
   writeScopeDenied,
 } from "./api-tokens";
 import { destChatConfigured } from "./chat-ingest";
+import {
+  ensureXSource,
+  exchangeXCode,
+  newXOauthState,
+  xAuthorizeUrl,
+  xChatOption,
+  xMe,
+  xOauthConfigured,
+  xPkceChallenge,
+  xPkceVerifier,
+  X_DEFAULT_CHAT_OPTION,
+  X_OAUTH_COOKIE,
+} from "./x-live";
 import { handleWaitlistConfirm, handleWaitlistResend, handleWaitlistSignup } from "./waitlist";
 import { handleSiteEvent, handleSiteStats } from "./site-events";
 import {
@@ -226,13 +248,17 @@ app.get("/api/health", async (c) => {
 app.get("/api/config", async (c) => {
   const sess = await loadSession(c);
   attachSessionCookie(c, sess?.cookie);
+  const studioId = c.req.query("studio") ?? "";
+  const xOn = xOauthConfigured(c.env);
+  const xChat = xOn && studioId ? Boolean(await studioXByStudio(c.env.DB, studioId)) : false;
   return c.json({
     livekitUrl: c.env.PUBLIC_LIVEKIT_URL,
     maxOnStage: MAX_ON_STAGE,
     github: githubConfigured(c.env),
+    x: xOn,
     signin: signinExternal(c.env) ? "external" : "default",
     signedIn: Boolean(sess),
-    destinationChat: destChatConfigured(c.env, c.req.query("studio") ?? ""),
+    destinationChat: { ...destChatConfigured(c.env, studioId), x: xChat },
   });
 });
 
@@ -327,6 +353,49 @@ app.get("/api/auth/github/callback", async (c) => {
   const cookie = await createSession(c, account);
   c.header("Set-Cookie", cookie, { append: true });
   return c.redirect("/");
+});
+
+app.get("/api/auth/x/callback", async (c) => {
+  c.header("Set-Cookie", clearCookie(X_OAUTH_COOKIE, isSecureRequest(c.req.url)), { append: true });
+  if (!xOauthConfigured(c.env)) return c.json({ error: "not found" }, 404);
+  const code = c.req.query("code") ?? "";
+  const state = c.req.query("state") ?? "";
+  const cookieState = cookieValue(c.req.header("Cookie"), X_OAUTH_COOKIE);
+  const row = state ? await xOauthByState(c.env.DB, state) : null;
+  if (row) await deleteXOauth(c.env.DB, state);
+  const studioPath = row ? `/studio/${encodeURIComponent(row.studio_id)}` : "/";
+  if (!code || !state || !cookieState || cookieState !== state || !row || row.expires_at < Date.now()) {
+    return c.redirect(`${studioPath}?x=error`);
+  }
+  const sess = await loadSession(c);
+  if (!sess || sess.account.id !== row.account_id) return c.redirect(`${studioPath}?x=error`);
+  attachSessionCookie(c, sess.cookie);
+  const tokens = await exchangeXCode(c.env, c.req.url, code, row.code_verifier);
+  const me = tokens ? await xMe(tokens) : null;
+  const source = tokens ? await ensureXSource(tokens) : null;
+  if (!tokens || !me || !source || "message" in source) return c.redirect(`${studioPath}?x=error`);
+  const existing = await studioXByStudio(c.env.DB, row.studio_id);
+  await upsertStudioX(c.env.DB, {
+    studio_id: row.studio_id,
+    x_user_id: me.id,
+    username: me.username,
+    access_token: tokens.access,
+    refresh_token: tokens.refresh,
+    access_expires_at: tokens.expiresAt,
+    source_id: source.id,
+    chat_option: existing?.chat_option ?? X_DEFAULT_CHAT_OPTION,
+    broadcast_id: null,
+    created_at: existing?.created_at ?? Date.now(),
+  });
+  const host = await hostAuth(c.env, row.studio_id, sess.account);
+  if (!host) return c.redirect(`${studioPath}?x=error`);
+  await doAction(c.env, row.studio_id, "x-account", {
+    hostKey: host.hostKey,
+    connected: true,
+    username: me.username,
+    chatOption: existing?.chat_option ?? X_DEFAULT_CHAT_OPTION,
+  });
+  return c.redirect(`${studioPath}?x=ok`);
 });
 
 app.post("/api/auth/logout", async (c) => {
@@ -955,6 +1024,60 @@ app.post("/api/studios/:id/destinations", async (c) => {
   const parsed: unknown = await c.req.json().catch(() => null);
   const body = parsed && typeof parsed === "object" ? parsed : {};
   const res = await doAction(c.env, id, "destinations", { ...(body as object), hostKey: host.hostKey });
+  if (caller?.token) return jsonWithoutStreamKeys(res);
+  return new Response(res.body, { status: res.status, headers: res.headers });
+});
+
+app.get("/api/studios/:id/x/connect", async (c) => {
+  if (!xOauthConfigured(c.env)) return c.json({ error: "not found" }, 404);
+  const id = c.req.param("id");
+  const sess = await loadSession(c);
+  attachSessionCookie(c, sess?.cookie);
+  const host = await hostAuth(c.env, id, sess?.account);
+  if (!host || !sess) return c.json({ error: "host access required" }, 403);
+  const ip = ipBucket(requestIp(c));
+  if (!(await allowRate(c.env.DB, `xoauth:ip:${ip}`, SIGNIN_IP_MAX, SIGNIN_WINDOW_MS))) {
+    return c.json({ error: "too many attempts" }, 429);
+  }
+  const state = newXOauthState();
+  const verifier = xPkceVerifier();
+  const challenge = await xPkceChallenge(verifier);
+  const url = await xAuthorizeUrl(c.env, c.req.url, state, challenge);
+  if (!url) return c.json({ error: "PUBLIC_ORIGIN required" }, 503);
+  await insertXOauth(c.env.DB, {
+    state,
+    studioId: id,
+    accountId: sess.account.id,
+    codeVerifier: verifier,
+    expiresAt: Date.now() + OAUTH_TTL_MS,
+  });
+  c.header(
+    "Set-Cookie",
+    setCookie(X_OAUTH_COOKIE, state, { maxAge: Math.floor(OAUTH_TTL_MS / 1000), secure: isSecureRequest(c.req.url) }),
+    { append: true },
+  );
+  return c.redirect(url);
+});
+
+app.post("/api/studios/:id/x", async (c) => {
+  if (!xOauthConfigured(c.env)) return c.json({ error: "not found" }, 404);
+  const id = c.req.param("id");
+  const caller = await readCaller(c);
+  if (caller instanceof Response) return caller;
+  const denied = writeScopeDenied(c, caller);
+  if (denied) return denied;
+  const host = await hostAuth(c.env, id, callerAccount(caller));
+  if (!host) return c.json({ error: "host access required" }, 403);
+  const parsed: unknown = await c.req.json().catch(() => null);
+  const body = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+  if (body.disconnect === true) {
+    const res = await doAction(c.env, id, "x-account", { hostKey: host.hostKey, connected: false });
+    if (caller?.token) return jsonWithoutStreamKeys(res);
+    return new Response(res.body, { status: res.status, headers: res.headers });
+  }
+  const option = xChatOption(body.chatOption);
+  if (option === null) return c.json({ error: "invalid chat option" }, 400);
+  const res = await doAction(c.env, id, "x-account", { hostKey: host.hostKey, chatOption: option });
   if (caller?.token) return jsonWithoutStreamKeys(res);
   return new Response(res.body, { status: res.status, headers: res.headers });
 });

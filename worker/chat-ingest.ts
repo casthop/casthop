@@ -350,4 +350,5 @@ export const youtubeChatProvider: DestChatProvider = {
   poll: (env, cursor, cache, fetchImpl) => pollYoutubeChat(env, cursor, cache, fetchImpl),
 };
 
+// X chat is per-studio OAuth in x-live.ts, not this operator-level poll.
 export const destChatProviders: DestChatProvider[] = [youtubeChatProvider];

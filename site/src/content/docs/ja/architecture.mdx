@@ -52,7 +52,7 @@ Cloudflare Stream Live には、Stream を有効にした Cloudflare アカウ�
 
 ## 配信先のチャット
 
-ライブ中は、設定があれば、スタジオの Durable Object が YouTube（`liveChatMessages.list`）、Twitch、Kick のチャットを読み取ります（`worker/chat-ingest.ts`、`worker/chat-platforms.ts`）。コメントと有料イベント（スーパーチャット、メンバーシップ、Twitch のサブスクと Bits、Kick のサブスク）は、ルーム内のチャット一覧に加わります。ホストと共同ホストは、コメントを 1 件、Canvas2D のオーバーレイにピン留めできます。YouTube のポーリング用カーソルは、公開されるスタジオの状態には含まれません。X と LinkedIn は読み取りません。
+ライブ中は、設定があれば、スタジオの Durable Object が YouTube（`liveChatMessages.list`）、Twitch、Kick のチャットを読み取ります（`worker/chat-ingest.ts`、`worker/chat-platforms.ts`）。コメントと有料イベント（スーパーチャット、メンバーシップ、Twitch のサブスクと Bits、Kick のサブスク）は、ルーム内のチャット一覧に加わります。ホストと共同ホストは、コメントを 1 件、Canvas2D のオーバーレイにピン留めできます。YouTube のポーリング用カーソルは、公開されるスタジオの状態には含まれません。LinkedIn は読み取りません。
 
 ## Live バッジ
 

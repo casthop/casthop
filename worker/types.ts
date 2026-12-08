@@ -24,6 +24,10 @@ export type Destination = {
   retryAt?: number | null;
   /** Omitted on older stored rows; treat as landscape. */
   aspect?: DestAspect;
+  /** OAuth-managed ingest. The stream key is never sent to the browser. */
+  managed?: boolean;
+  /** Who can chat on X (0–6). Only on a managed X destination. */
+  xChatOption?: number;
 };
 
 /** Wire format. `url` is present only for an authenticated host. */
@@ -39,6 +43,8 @@ export type PublicDestination = {
   status: DestStatus;
   error: string | null;
   aspect: DestAspect;
+  managed?: boolean;
+  xChatOption?: number;
 };
 
 export type ParticipantInfo = {
@@ -227,8 +233,8 @@ export type StudioState = {
   /** Caption storage chunks written this live, and the cues in them. */
   captionChunks?: number;
   captionCues?: number;
-  /** Internal YouTube poll cursor. Not public. */
-  destChat?: { youtube?: DestChatState };
+  /** Internal destination chat poll cursors. Not public. */
+  destChat?: { youtube?: DestChatState; x?: DestChatState };
   /** Starting soon / BRB / thanks. Omitted on older stored rows. */
   holdScreens?: HoldScreens;
   /** Host fader for shared tab/system audio. Omitted on older stored rows. */
@@ -296,6 +302,9 @@ export type Env = {
   YOUTUBE_OAUTH_CLIENT_ID?: string;
   YOUTUBE_OAUTH_CLIENT_SECRET?: string;
   YOUTUBE_OAUTH_REFRESH_TOKEN?: string;
+  /** X OAuth 2.0 confidential client. Unset hides Connect X. */
+  X_CLIENT_ID?: string;
+  X_CLIENT_SECRET?: string;
 };
 
 export type WorkerVars = {

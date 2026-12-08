@@ -47,7 +47,8 @@ export function Home() {
         signedIn: false,
         livekitUrl: "",
         maxOnStage: 6,
-        destinationChat: { youtube: false },
+        x: false,
+        destinationChat: { youtube: false, x: false },
       }));
       if (cancelled) return;
       setGithub(cfg.github);

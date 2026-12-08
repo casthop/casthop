@@ -173,19 +173,22 @@ export function maskRtmpUrl(url: string): string {
 
 export function publicDestinations(destinations: Destination[], includeUrls: boolean): PublicDestination[] {
   return destinations.map((d) => {
+    const managed = Boolean(d.managed);
     const pub: PublicDestination = {
       id: d.id,
       kind: d.kind,
       label: d.label,
       detail: d.detail,
       enabled: d.enabled,
-      hasKey: Boolean(d.url),
-      urlMasked: maskRtmpUrl(d.url),
+      hasKey: Boolean(d.url) || managed,
+      urlMasked: managed ? "rtmp://…" : maskRtmpUrl(d.url),
       status: d.status ?? "idle",
       error: d.error ?? null,
       aspect: destAspectOf(d),
     };
-    if (includeUrls) pub.url = d.url;
+    if (managed) pub.managed = true;
+    if (typeof d.xChatOption === "number") pub.xChatOption = d.xChatOption;
+    if (includeUrls && !managed) pub.url = d.url;
     return pub;
   });
 }
@@ -334,8 +337,11 @@ export function sanitizeDestinations(
     const kind = typeof r.kind === "string" && KINDS.has(r.kind) ? (r.kind as Destination["kind"]) : null;
     if (!kind) return null;
     const prev = byId.get(id);
+    const managed = Boolean(prev?.managed);
     let url: string;
-    if (r.url === undefined || r.url === null) {
+    if (managed) {
+      url = prev?.url || "";
+    } else if (r.url === undefined || r.url === null) {
       url = prev?.url || "";
     } else {
       const parsedUrl = parseRtmpUrl(r.url, opts);
@@ -362,11 +368,13 @@ export function sanitizeDestinations(
       detail: String(r.detail ?? prev?.detail ?? "").slice(0, 80),
       url,
       enabled: Boolean(r.enabled),
-      status: Boolean(r.enabled) && url ? status : "idle",
+      status: Boolean(r.enabled) && (url || managed) ? status : "idle",
       error: urlChanged || aspectChanged ? null : (prev?.error ?? null),
       retryCount: urlChanged || aspectChanged ? 0 : (prev?.retryCount ?? 0),
       retryAt: urlChanged || aspectChanged ? null : (prev?.retryAt ?? null),
       aspect,
+      ...(managed ? { managed: true } : {}),
+      ...(typeof prev?.xChatOption === "number" ? { xChatOption: prev.xChatOption } : {}),
     });
   }
   return out;

@@ -52,7 +52,7 @@ New studios copy these only when they point at `127.0.0.1`. Do not put a real st
 
 | Name | What it does | When to change it | Default |
 |---|---|---|---|
-| `PUBLIC_ORIGIN` | Your public site address, used in sign-in emails, co-host invites, guest invite links and the GitHub callback. | Always on a real server, for example `https://studio.example.com`. Without it, sign-in fails off `127.0.0.1`. | unset |
+| `PUBLIC_ORIGIN` | Your public site address, used in sign-in emails, co-host invites, guest invite links, and the GitHub and X callbacks. | Always on a real server, for example `https://studio.example.com`. Without it, sign-in fails off `127.0.0.1`. | unset |
 | `HOST_KEY_SECRET` | Separate secret for host keys inside the app. Falls back to `LIVEKIT_API_SECRET`. | Always on a real server, so changing LiveKit keys later does not lock out studios. | unset |
 | `CASTHOP_TRUST_FORWARDED` | `1` trusts the client address from `X-Forwarded-For` and `CF-Connecting-IP`. Sign-in and guest limits use that address. | Only behind your own reverse proxy (nginx, Caddy). Not needed on Cloudflare. Never for `bun run dev`. | unset |
 | `CASTHOP_DEV` | `1` is local development: sign-in links are printed in the terminal instead of mailed. Refused unless LiveKit and `PUBLIC_ORIGIN` are on `127.0.0.1`. | Set in `.dev.vars.example`. Never on a deployed Worker. | `1` locally |
@@ -70,6 +70,7 @@ Hosts sign in with an email link. Guests never need to.
 | `MAIL_WEBHOOK_URL` | Casthop POSTs JSON `{ to, subject, text }` here for each email. | On a real server, pointed at your mail service. Unset prints emails to the terminal. | unset |
 | `MAIL_WEBHOOK_TOKEN` | Sent as `Authorization: Bearer <token>` with each webhook call, so your mailer can check it. | If your mail webhook needs auth. | unset |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Turns on "Sign in with GitHub". Make an OAuth app on GitHub with the callback `<PUBLIC_ORIGIN>/api/auth/github/callback`. | If you want GitHub sign-in. Unset hides the button. | unset |
+| `X_CLIENT_ID`, `X_CLIENT_SECRET` | Turns on Connect X in Destinations. Confidential OAuth 2.0 client; callback `<PUBLIC_ORIGIN>/api/auth/x/callback`. Casthop creates or reuses a stream source so the key is never shown. Unset hides Connect X; the paste-key X row still works. | If you want one-click go live on X. Scopes: `broadcast.read`, `broadcast.write`, `offline.access`, `users.read`. | unset |
 
 ## Hosted waitlist
 
@@ -102,7 +103,7 @@ If you add a Content-Security-Policy, allow `https://static.cloudflareinsights.c
 
 ## Chat from streaming sites
 
-While you are live, comments from these sites show up in the studio chat, including Super Chats, memberships, Twitch subs and bits, and Kick subs. Hosts and co-hosts can pin one onto the video. Unset means the feature stays hidden. Nothing breaks. Paid events use the same settings as chat: YouTube `liveChatMessages.list`, Twitch IRC (`USERNOTICE` and the `bits` tag), and Kick's public chatroom socket. No extra API keys. If Kick stops sending subscription events on the guest feed, those alerts will not appear.
+While you are live, comments from these sites show up in the studio chat, including Super Chats, memberships, Twitch subs and bits, and Kick subs. Hosts and co-hosts can pin one onto the video. Unset means the feature stays hidden. Nothing breaks. Paid events use the same settings as chat: YouTube `liveChatMessages.list`, Twitch IRC (`USERNOTICE` and the `bits` tag), and Kick's public chatroom socket. No extra API keys. If Kick stops sending subscription events on the guest feed, those alerts will not appear. X comments use the connected X account (`X_CLIENT_ID` / `X_CLIENT_SECRET` above).
 
 | Name | What it does | Default |
 |---|---|---|
@@ -114,7 +115,7 @@ While you are live, comments from these sites show up in the studio chat, includ
 | `TWITCH_CHANNEL` | Twitch channel name to read. No login needed. | unset |
 | `KICK_CHATROOM_ID` | Kick chatroom number to read. | unset |
 
-For YouTube, set either the API key plus one id, or the three OAuth values. X chat is not supported because X has no free chat API. LinkedIn comments are not supported.
+For YouTube, set either the API key plus one id, or the three OAuth values. X chat is on after the host connects an X account. LinkedIn comments are not supported.
 
 ## Timing
 

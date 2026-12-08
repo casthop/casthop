@@ -404,10 +404,12 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
       init: {},
       expect: { owner: 200, cohost: 200, guest: 200, signedOut: 200, expired: 200, outsider: 200 },
       check: (_who, body) => {
-        const cfg = body as { github: boolean; maxOnStage: number; destinationChat: { youtube: boolean } };
+        const cfg = body as { github: boolean; x: boolean; maxOnStage: number; destinationChat: { youtube: boolean; x: boolean } };
         assert.equal(cfg.github, false);
+        assert.equal(cfg.x, false);
         assert.equal(cfg.maxOnStage, 6);
         assert.equal(cfg.destinationChat.youtube, false);
+        assert.equal(cfg.destinationChat.x, false);
       },
     },
     {
@@ -645,6 +647,28 @@ test("authorization matrix: owner / co-host / guest / signed-out / expired", asy
         body: JSON.stringify({ destinations: [{ id: "youtube", kind: "youtube", label: "YouTube", detail: "", enabled: true }] }),
       },
       expect: { owner: 200, cohost: 200, guest: 403, signedOut: 403, expired: 403, outsider: 403 },
+    },
+    {
+      name: "GET x connect unconfigured",
+      path: `/api/studios/${id}/x/connect`,
+      init: { redirect: "manual" },
+      expect: { owner: 404, cohost: 404, guest: 404, signedOut: 404, expired: 404, outsider: 404 },
+    },
+    {
+      name: "POST x unconfigured",
+      path: `/api/studios/${id}/x`,
+      init: {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ disconnect: true }),
+      },
+      expect: { owner: 404, cohost: 404, guest: 404, signedOut: 404, expired: 404, outsider: 404 },
+    },
+    {
+      name: "GET x callback unconfigured",
+      path: "/api/auth/x/callback",
+      init: {},
+      expect: { owner: 404, cohost: 404, guest: 404, signedOut: 404, expired: 404, outsider: 404 },
     },
     {
       name: "POST banner",

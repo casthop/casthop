@@ -70,6 +70,7 @@ Anfitriões entram com um link por e-mail. Convidados nunca precisam.
 | `MAIL_WEBHOOK_URL` | O Casthop faz um POST com o JSON `{ to, subject, text }` aqui para cada e-mail. | Em um servidor de verdade, apontando para o seu serviço de e-mail. Sem ele, os e-mails são impressos no terminal. | não definido |
 | `MAIL_WEBHOOK_TOKEN` | Enviado como `Authorization: Bearer <token>` em cada chamada do webhook, para o seu serviço de e-mail conferir. | Se o seu webhook de e-mail exige autenticação. | não definido |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Liga o "Sign in with GitHub". Crie um app OAuth no GitHub com o callback `<PUBLIC_ORIGIN>/api/auth/github/callback`. | Se você quer login com GitHub. Sem eles, o botão fica oculto. | não definido |
+| `X_CLIENT_ID`, `X_CLIENT_SECRET` | Liga Conectar X em Destinos. Cliente OAuth 2.0 confidencial; callback `<PUBLIC_ORIGIN>/api/auth/x/callback`. O Casthop cria ou reutiliza uma fonte de stream; a chave nunca aparece. Sem definir, Conectar X fica oculto; a linha X com chave colada continua. | Se você quer ir ao vivo no X com um clique. Escopos: `broadcast.read`, `broadcast.write`, `offline.access`, `users.read`. | não definido |
 
 ## Lista de espera hospedada
 
@@ -114,7 +115,7 @@ Enquanto você está ao vivo, os comentários desses sites aparecem no chat do e
 | `TWITCH_CHANNEL` | Nome do canal da Twitch a ler. Não precisa de login. | não definido |
 | `KICK_CHATROOM_ID` | Número da sala de chat do Kick a ler. | não definido |
 
-No YouTube, defina a chave de API mais um id, ou os três valores OAuth. O chat do X não é suportado, porque o X não tem API de chat gratuita. Os comentários do LinkedIn não são suportados.
+No YouTube, defina a chave de API mais um id, ou os três valores OAuth. O chat do X entra depois que o anfitrião conecta uma conta do X. Os comentários do LinkedIn não são suportados.
 
 ## Tempos
 

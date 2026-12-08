@@ -70,6 +70,7 @@ Hosts melden sich mit einem E-Mail-Link an. Gäste nie.
 | `MAIL_WEBHOOK_URL` | Casthop schickt für jede E-Mail JSON `{ to, subject, text }` per POST hierher. | Auf einem echten Server, mit Zeiger auf deinen Mail-Dienst. Ohne Wert druckt es E-Mails ins Terminal. | nicht gesetzt |
 | `MAIL_WEBHOOK_TOKEN` | Wird bei jedem Webhook-Aufruf als `Authorization: Bearer <token>` mitgeschickt, damit dein Mailer es prüfen kann. | Wenn dein Mail-Webhook Authentifizierung braucht. | nicht gesetzt |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Schaltet „Sign in with GitHub“ ein. Leg auf GitHub eine OAuth-App mit dem Callback `<PUBLIC_ORIGIN>/api/auth/github/callback` an. | Wenn du GitHub-Anmeldung willst. Ohne Wert ist der Button versteckt. | nicht gesetzt |
+| `X_CLIENT_ID`, `X_CLIENT_SECRET` | Schaltet Connect X unter Ziele ein. Vertraulicher OAuth-2.0-Client; Callback `<PUBLIC_ORIGIN>/api/auth/x/callback`. Casthop legt eine Stream-Quelle an oder nutzt sie wieder, der Key wird nicht gezeigt. Ohne Wert bleibt Connect X versteckt; die X-Zeile mit eingefügtem Key bleibt. | Wenn du mit einem Klick auf X live gehen willst. Scopes: `broadcast.read`, `broadcast.write`, `offline.access`, `users.read`. | nicht gesetzt |
 
 ## Gehostete Warteliste
 
@@ -114,7 +115,7 @@ Solange du live bist, erscheinen Kommentare dieser Seiten im Studio-Chat. Hosts 
 | `TWITCH_CHANNEL` | Name des Twitch-Kanals, der gelesen wird. Keine Anmeldung nötig. | nicht gesetzt |
 | `KICK_CHATROOM_ID` | Nummer des Kick-Chatrooms, der gelesen wird. | nicht gesetzt |
 
-Für YouTube setzt du entweder den API-Schlüssel plus eine ID oder die drei OAuth-Werte. X-Chat wird nicht unterstützt, weil X keine kostenlose Chat-API hat. LinkedIn-Kommentare werden nicht unterstützt.
+Für YouTube setzt du entweder den API-Schlüssel plus eine ID oder die drei OAuth-Werte. X-Chat läuft, nachdem der Host ein X-Konto verbunden hat. LinkedIn-Kommentare werden nicht unterstützt.
 
 ## Timing
 

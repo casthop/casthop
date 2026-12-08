@@ -31,6 +31,8 @@ export class FakeD1 implements D1Database {
       "api_tokens",
       "waitlist",
       "site_events",
+      "x_oauth_states",
+      "studio_x",
     ]) {
       this.tables.set(name, []);
     }
@@ -200,6 +202,105 @@ export class FakeD1 implements D1Database {
       this.tables.set(
         "oauth_states",
         this.rows("oauth_states").filter((r) => r.state !== binds[0]),
+      );
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.insertXOauth)) {
+      this.rows("x_oauth_states").push({
+        state: binds[0],
+        studio_id: binds[1],
+        account_id: binds[2],
+        code_verifier: binds[3],
+        expires_at: binds[4],
+      });
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.xOauthByState)) {
+      return { results: this.rows("x_oauth_states").filter((r) => r.state === binds[0]).map(clone), changes: 0 };
+    }
+    if (q === norm(Q.deleteXOauth)) {
+      this.tables.set(
+        "x_oauth_states",
+        this.rows("x_oauth_states").filter((r) => r.state !== binds[0]),
+      );
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.deleteExpiredXOauth)) {
+      this.tables.set(
+        "x_oauth_states",
+        this.rows("x_oauth_states").filter((r) => Number(r.expires_at) >= Number(binds[0])),
+      );
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.upsertStudioX)) {
+      const [
+        studio_id,
+        x_user_id,
+        username,
+        access_token,
+        refresh_token,
+        access_expires_at,
+        source_id,
+        chat_option,
+        broadcast_id,
+        created_at,
+      ] = binds;
+      const existing = this.rows("studio_x").find((r) => r.studio_id === studio_id);
+      if (existing) {
+        existing.x_user_id = x_user_id;
+        existing.username = username;
+        existing.access_token = access_token;
+        existing.refresh_token = refresh_token;
+        existing.access_expires_at = access_expires_at;
+        existing.source_id = source_id;
+        existing.chat_option = chat_option;
+        existing.broadcast_id = broadcast_id;
+      } else {
+        this.rows("studio_x").push({
+          studio_id,
+          x_user_id,
+          username,
+          access_token,
+          refresh_token,
+          access_expires_at,
+          source_id,
+          chat_option,
+          broadcast_id,
+          created_at,
+        });
+      }
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.studioXByStudio)) {
+      return { results: this.rows("studio_x").filter((r) => r.studio_id === binds[0]).map(clone), changes: 0 };
+    }
+    if (q === norm(Q.updateStudioXTokens)) {
+      const [access_token, refresh_token, access_expires_at, studio_id] = binds;
+      for (const r of this.rows("studio_x")) {
+        if (r.studio_id === studio_id) {
+          r.access_token = access_token;
+          r.refresh_token = refresh_token;
+          r.access_expires_at = access_expires_at;
+        }
+      }
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.updateStudioXBroadcast)) {
+      for (const r of this.rows("studio_x")) if (r.studio_id === binds[1]) r.broadcast_id = binds[0];
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.updateStudioXChatOption)) {
+      for (const r of this.rows("studio_x")) if (r.studio_id === binds[1]) r.chat_option = binds[0];
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.updateStudioXSource)) {
+      for (const r of this.rows("studio_x")) if (r.studio_id === binds[1]) r.source_id = binds[0];
+      return { results: [], changes: 1 };
+    }
+    if (q === norm(Q.deleteStudioX)) {
+      this.tables.set(
+        "studio_x",
+        this.rows("studio_x").filter((r) => r.studio_id !== binds[0]),
       );
       return { results: [], changes: 1 };
     }
@@ -429,6 +530,7 @@ export class FakeD1 implements D1Database {
       [Q.deleteStudioInvites, "studio_invites", "studio_id"],
       [Q.deleteStudioReplays, "replays", "studio_id"],
       [Q.deleteStudioClips, "clips", "studio_id"],
+      [Q.deleteStudioX, "studio_x", "studio_id"],
       [Q.deleteStudio, "studios", "id"],
     ];
     for (const [sqlText, table, col] of byStudio) {

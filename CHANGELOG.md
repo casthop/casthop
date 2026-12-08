@@ -4,6 +4,10 @@ User-facing changes, grouped by tagged release.
 
 ## [Unreleased]
 
+### Features
+
+- Hosts can connect an X account in Destinations (OAuth 2.0) and go live on X without pasting a stream key. Casthop creates or reuses a stream source, starts the broadcast with the studio title and chat setting, and ends it on Stop. X comments show in studio chat with an X badge and can be pinned. If the account cannot go live, that destination fails with a plain message and the others keep running. Unset `X_CLIENT_ID` / `X_CLIENT_SECRET` hides Connect X. ([#154](https://github.com/casthop/casthop/issues/154))
+
 ## [0.4.0] - 2026-12-04
 
 Features added since 0.3.0.

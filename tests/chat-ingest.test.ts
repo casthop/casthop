@@ -285,8 +285,10 @@ test("GET /api/config reports youtube chat off by default", async () => {
   const env = makeEnv();
   const res = await app.request("https://casthop.test/api/config", {}, env);
   assert.equal(res.status, 200);
-  const body = await json<{ destinationChat: { youtube: boolean } }>(res);
+  const body = await json<{ x: boolean; destinationChat: { youtube: boolean; x: boolean } }>(res);
+  assert.equal(body.x, false);
   assert.equal(body.destinationChat.youtube, false);
+  assert.equal(body.destinationChat.x, false);
 });
 
 test("parseYoutubeChatPage reads pollingIntervalMillis and text messages", () => {

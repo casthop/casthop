@@ -83,7 +83,7 @@ Rust: see `crates/AGENTS.md`. No `unwrap` / `expect` / `panic!` outside tests.
 ## Do not commit
 
 - Secrets, stream keys, full destination URLs with keys, `.env`, `.dev.vars`
-- `LIVEKIT_API_SECRET`, `HOST_KEY_SECRET`, `GITHUB_CLIENT_SECRET`, `MAIL_WEBHOOK_TOKEN`, `YOUTUBE_API_KEY`, `YOUTUBE_OAUTH_CLIENT_SECRET`, `YOUTUBE_OAUTH_REFRESH_TOKEN` (Worker secrets only)
+- `LIVEKIT_API_SECRET`, `HOST_KEY_SECRET`, `GITHUB_CLIENT_SECRET`, `MAIL_WEBHOOK_TOKEN`, `YOUTUBE_API_KEY`, `YOUTUBE_OAUTH_CLIENT_SECRET`, `YOUTUBE_OAUTH_REFRESH_TOKEN`, `X_CLIENT_SECRET` (Worker secrets only)
 - Recordings under `data/`
 - `node_modules`, `dist`, `.wrangler`, crate `target/` directories
 

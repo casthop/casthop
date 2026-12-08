@@ -382,6 +382,10 @@ function matchStreamForDest(dest: Destination, streams: StreamResult[], used: Se
   return streams[first];
 }
 
+function destKeepsFailure(d: Destination): boolean {
+  return d.enabled && !d.url && d.status === "failed" && Boolean(d.error);
+}
+
 export function setDestStatuses(
   destinations: Destination[],
   status: DestStatus,
@@ -391,6 +395,7 @@ export function setDestStatuses(
   for (const d of destinations) {
     if (aspect && destAspectOf(d) !== aspect) continue;
     if (!d.enabled || !d.url) {
+      if (destKeepsFailure(d)) continue;
       d.status = "idle";
       d.error = null;
       continue;
@@ -416,10 +421,12 @@ export function applyStreamResults(
   let needsRetry = false;
   for (const d of destinations) {
     if (!d.enabled || !d.url) {
-      d.status = "idle";
-      d.error = null;
-      d.retryCount = 0;
-      d.retryAt = null;
+      if (!destKeepsFailure(d)) {
+        d.status = "idle";
+        d.error = null;
+        d.retryCount = 0;
+        d.retryAt = null;
+      }
       continue;
     }
     if (!live) {
